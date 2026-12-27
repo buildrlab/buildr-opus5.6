@@ -521,6 +521,9 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     neck: 'none',
     wear: [
       wear.trousers(0x34343a, 'serge', 0.085),
+      // The waistcoat ends in a line over the buckle, not wherever the cloth of him happens to be cut.
+      wear.band(0x6d2f2c, 0.962, 1.0, 0.0075, ['body', 'leg']),
+      wear.band(0x34343a, 0.87, 0.964, 0.0065, ['body', 'leg']),
       wear.buttoned(0xe9e5dc, 0.011),
       wear.tie(0x8a6a1f),
       wear.coat({
@@ -535,7 +538,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       }),
       lapelled(0xc6a97c, 0.042, 0.32, 0.0085),
     ],
-    hem: hem([{ colour: 0xb39468, from: 0.985, to: 0.47, wide: [0.21, 0.255], round: -2.6, deep: 1.12, kind: 'serge' }]),
+    hem: hem([{ colour: 0xb39468, from: 0.985, to: 0.47, wide: [0.21, 0.255], round: -2.6, deep: 1.12, kind: 'serge', tuck: 0.92 }]),
   },
   sergeant: {
     scale: 1.05,

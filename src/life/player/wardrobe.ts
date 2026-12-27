@@ -903,9 +903,9 @@ export const bib =
       where: (x, y, z, tag) => {
         if (tag !== 'body' && tag !== 'leg' && tag !== 'collar') return -1;
         const ax = Math.abs(x);
-        const waist = Math.min(1.045 - y, y - 1.0);
+        const waist = Math.min(1.045 - y, y - 0.988);
         if (z < 0) return waist;
-        const chest = Math.min(0.112 - Math.max(0, y - 1.1) * 0.12 - ax, top - y, y - 1.0);
+        const chest = Math.min(0.112 - Math.max(0, y - 1.1) * 0.12 - ax, top - y, y - 0.988);
         const tape = y > top - 0.02 ? Math.min(0.0075 - Math.abs(ax - lerp(0.085, 0.068, smooth(top, 1.42, y))), y - top + 0.02) : -1;
         return Math.max(waist, chest, tape);
       },

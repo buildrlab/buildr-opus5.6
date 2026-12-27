@@ -82,19 +82,23 @@ function oilskin(look: FolkLook, colour: number, to: number, ...more: wear.Garme
   };
 }
 
+/** What a sou'wester swells away from: the middle of the head, in the face's own space. */
+const MIDDLE = new THREE.Vector3(0, 0.03, -0.028);
+
 /**
- * A sou'wester: four gores to a point that has sunk, and a brim that is a hand wide behind, where the water runs off, and a
- * finger wide in front. In the face's own space.
+ * A sou'wester: six soft gores sewn to a button, and a brim that is a hand long behind, where the water runs off over the
+ * collar, and a finger wide in front, where it is turned up clear of the eyes. In the face's own space.
  */
 const souwester =
   (colour: number) =>
   (keep: Keep, skull: Skull): THREE.Object3D => {
-    const ROUND = 64;
+    const ROUND = 72;
     const UP = 12;
     const OUT = 7;
     const outside = new THREE.Color(colour);
     const c = new THREE.Color();
     const shell = (inside: boolean) => {
+      const puffed: number[] = [];
       const pos: number[] = [];
       const col: number[] = [];
       const idx: number[] = [];
@@ -104,27 +108,35 @@ const souwester =
           const [s, k] = [Math.sin(a), Math.cos(a)];
           const back = smooth(0.35, -0.9, k);
           // The band is level over the brow and comes down behind.
-          const band = lerp(0.052, -0.012, back);
-          const seam = Math.abs(((a / (Math.PI / 2) + 0.5) % 1) - 0.5) * 2;
+          const band = lerp(0.068, -0.02, back);
+          // 1 on a seam, 0 half way between two of them.
+          const seam = Math.abs(((a / (Math.PI / 3) + 0.5) % 1) - 0.5) * 2;
+          const sewn = smooth(0.62, 1, 1 - seam);
           let [r, y] = [1, band];
           let dark = 1;
+          let relief = 0;
           if (j <= UP) {
             const t = j / UP;
-            // Straight-sided gores that lean in to a blunt point, and have gone soft with years of being sat on.
+            // Full just above the band and then falling in, as soft cloth does, lower on one side than the other.
             const up = 1 - t;
-            r = 1.03 * (1 - up ** 2.1) ** 0.8;
-            y = lerp(band, 0.156, up ** 0.82);
-            const sag = Math.sin(up * Math.PI) * (0.035 * Math.sin(a * 2 + 0.7) + 0.03 * Math.sin(a * 3 + 2.1));
-            r *= 1 + sag;
-            y -= 0.007 * smooth(0.5, 1, up) * (1 + Math.sin(a + 1));
-            // Sewn along the gores, which draws them in.
-            r *= 1 - 0.022 * smooth(0.12, 0, 1 - seam) * smooth(0, 0.3, t);
-            dark = 1 - 0.3 * smooth(0.06, 0, 1 - seam) - 0.25 * smooth(0.93, 1, t);
+            r = 1.03 * (1 - up ** 2.5) ** 0.62 * (1 + 0.02 * Math.sin(Math.min(up * 1.6, 1) * Math.PI));
+            y = lerp(band, 0.166, up ** 0.86) - 0.012 * smooth(0.45, 1, up) * (1 + Math.sin(a + 1)) * 0.5;
+            r *= 1 + Math.sin(up * Math.PI) * (0.03 * Math.sin(a * 2 + 0.7) + 0.022 * Math.sin(a * 5 + 2.1 + up * 4));
+            // Every gore stands out between its seams, which draw it in.
+            const held = smooth(0, 0.3, up) * smooth(0, 0.16, t);
+            relief = (0.0062 * (1 - sewn) + 0.0012 * Math.sin(a * 7 + up * 9)) * held;
+            dark = 1 - 0.38 * smooth(0.8, 1, sewn) * smooth(0.02, 0.1, t);
           } else {
             const t = (j - UP) / OUT;
-            const wide = lerp(0.56, 1.15, back) + 0.1 * Math.abs(s);
-            r = 1.02 + 0.62 * wide * t;
-            y = band - (0.014 + 0.056 * back + 0.02 * Math.abs(s)) * t ** 1.15 + 0.008 * Math.sin(a * 3 + 0.6) * t * (0.5 + back);
+            const wide = lerp(0.36, 1.42, back) + 0.12 * Math.abs(s) * (1 - back);
+            r = 1.02 + 0.6 * wide * t * (1 - 0.22 * back * t);
+            // Down over the collar behind, level at the sides, and turned up in front.
+            const front = smooth(0.35, 0.9, k);
+            y =
+              band -
+              (0.012 * (1 - front) + 0.082 * back) * t ** 1.1 +
+              0.017 * front * t ** 1.4 +
+              0.006 * Math.sin(a * 3 + 0.6) * t * (0.4 + back);
             // Rows of stitching keep it stiff.
             dark = 0.94 + 0.06 * Math.cos(t * OUT * Math.PI * 2) - 0.16 * smooth(0.9, 1, t);
           }
@@ -132,6 +144,7 @@ const souwester =
           pos.push(s * (r * 0.1 - off), y - (j <= UP ? off : 0.0028 * (inside ? 1 : 0)), -0.028 + k * (r * 0.125 - off));
           c.copy(outside).multiplyScalar(inside ? 0.38 : dark);
           col.push(c.r, c.g, c.b);
+          puffed.push(relief);
           if (!i || !j) continue;
           const q = j * (ROUND + 1) + i;
           const o = q - ROUND - 1;
@@ -144,12 +157,26 @@ const souwester =
       g.setIndex(idx);
       g.rotateX(-0.09);
       new Scalp(skull).clear(g, (y) => (inside ? 0.0085 : 0.012) + 0.004 * smooth(0.08, 0.13, y));
+      // Last, or wherever the head is near it the cloth would be as round and smooth as the head.
+      const at = g.getAttribute('position');
+      const v = new THREE.Vector3();
+      for (let i = 0; i < at.count; i++) {
+        v.fromBufferAttribute(at, i).sub(MIDDLE);
+        v.setLength(v.length() + puffed[i]).add(MIDDLE);
+        at.setXYZ(i, v.x, v.y, v.z);
+      }
       g.computeVertexNormals();
       return g;
     };
-    const m = keep(new THREE.MeshStandardMaterial({ color: colour, roughness: 0.82 }));
+    const m = keep(new THREE.MeshStandardMaterial({ color: colour, roughness: 0.92 }));
     const g = new THREE.Group();
     g.add(new THREE.Mesh(shell(false), m), new THREE.Mesh(shell(true), m));
+    // The button all six are sewn to.
+    const button = new THREE.Mesh(keep(new THREE.SphereGeometry(0.0085, 10, 6)), m);
+    button.scale.y = 0.55;
+    const peak = (g.children[0] as THREE.Mesh).geometry.getAttribute('position');
+    button.position.fromBufferAttribute(peak, 0);
+    g.add(button);
     // Tapes from under it, down in front of the ears and tied below the chin.
     const tape = keep(
       new THREE.MeshStandardMaterial({ color: new THREE.Color(colour).lerp(new THREE.Color(0x8a8170), 0.45), roughness: 0.85 }),

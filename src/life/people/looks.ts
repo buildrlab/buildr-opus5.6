@@ -24,6 +24,8 @@ interface Sheet {
   deep?: number;
   /** What it is made of, if that has a grain to show. */
   kind?: wear.ClothKind;
+  /** It goes in under something worn over it, down to this height, and is held close there. */
+  tuck?: number;
 }
 
 /** Cloth hanging from the waist: skirts, aprons and the tails of coats. Two-faced, and carried by the legs. */
@@ -44,17 +46,18 @@ export function hem(sheets: Sheet[]) {
       const base = new THREE.Color(s.colour);
       const trim = new THREE.Color(s.trim ?? s.colour);
       // The trim begins along a line, so there are two rows there, one of each colour.
-      const rows = s.trim === undefined ? down : [...down.slice(0, -1), 0.95, 0.9501, 1];
+      const rows: number[] = s.trim === undefined ? down : [...down.slice(0, -1), 0.95, 0.9501, 1];
       const ROWS = rows.length - 1;
       for (const face of [1, -1]) {
         const first = pos.length / 3;
         for (const t of rows) {
           const y = s.from + (s.to - s.from) * t;
+          const under = s.tuck === undefined ? 0 : smooth(s.tuck - 0.012, s.tuck + 0.02, y);
           for (let k = 0; k <= COLS; k++) {
             const u = (k / COLS) * 2 - 1;
             const a = s.round > 0 ? u * s.round : Math.PI + u * -s.round;
             const fold = Math.sin(a * 9 + 1) * 0.5 + Math.sin(a * 5) * 0.5;
-            const w = s.wide[0] + (s.wide[1] - s.wide[0]) * t ** 0.8 + fold * 0.014 * t - (face < 0 ? 0.005 : 0);
+            const w = s.wide[0] + (s.wide[1] - s.wide[0]) * t ** 0.8 + fold * 0.014 * t - (face < 0 ? 0.005 : 0) - 0.017 * under;
             const x = Math.sin(a) * w;
             const z = Math.cos(a) * w * (0.74 + 0.16 * t) * (s.deep ?? 1) - 0.004;
             pos.push(x, y, z);
@@ -333,7 +336,8 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     body: 0xcfc8b8,
     sleeve: 0xcfc8b8,
     collar: 0xcfc8b8,
-    trousers: 0x4b3d35,
+    // The same as her skirt: it is what is under it.
+    trousers: 0x55544f,
     socks: 0x6b5a4c,
     boots: 0x2b1a16,
     knit: false,
@@ -344,14 +348,16 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         kind: 'knit',
         gap: [0.004, 0.003, 0.06],
         shut: 1.24,
-        to: 0.9,
+        // No longer than this, or her skirt comes up through it as she sits.
+        to: 0.932,
         thick: 0.0062,
         bands: 0x263248,
-        buttons: { colour: 0x1a1d26, at: [1.225, 1.16, 1.095, 1.03, 0.965], across: 0 },
+        buttons: { colour: 0x1a1d26, at: [1.225, 1.16, 1.095, 1.03, 0.975], across: 0 },
       }),
       wear.shirt(0xd8d2c4, 0.3, 0.012, 0.007, 0.003),
     ],
-    hem: hem([{ colour: 0x55544f, from: 1.0, to: 0.4, wide: [0.162, 0.235], round: Math.PI, trim: 0x4c4b47 }]),
+    // It starts hardly above the edge of the cardigan: sitting, the top of it would come through the wool.
+    hem: hem([{ colour: 0x55544f, from: 0.957, to: 0.4, wide: [0.162, 0.235], round: Math.PI, trim: 0x4c4b47, tuck: 0.95 }]),
   },
   packie: {
     scale: 1.03,
@@ -680,7 +686,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       wear.bib(0xd8d0bd, 1.27, 0.014),
     ],
     hem: hem([
-      { colour: 0x54415a, from: 1.02, to: 0.4, wide: [0.183, 0.25], round: Math.PI, deep: 1.1 },
+      { colour: 0x54415a, from: 0.995, to: 0.4, wide: [0.182, 0.25], round: Math.PI, deep: 1.1 },
       { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.187, 0.253], round: 1.15, trim: 0x8f4f47, deep: 1.1 },
     ]),
   },

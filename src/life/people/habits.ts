@@ -47,7 +47,7 @@ function onHip(W: Posture, S: Side): void {
 function folded(W: Posture, S: Side): void {
   const over = W.hand(S);
   const under = W.hand(S > 0 ? -1 : 1);
-  over.at.set(-0.105 * S, 1.12, 0.2);
+  over.at.set(-0.105 * S, 1.12, 0.208);
   over.fingers.set(-0.95 * S, 0.22, -0.18);
   over.palm.set(0, -0.15, -1);
   under.at.set(0.12 * S, 1.095, 0.135);
