@@ -1063,3 +1063,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1057 | Running straight at the boat in Maghera she passed a metre outside its button, and into the sea. | What she has been sent to is met from farther off. |
 | 1058 | On a sideways phone the guards' eye touched the goal. | It stands at the other side. |
 | 1059 | The two letters covered Colm's eyes while he spoke of them. | His face goes under them. |
+| 1060 | On Tuesday, after the sheepdog trial, the result card stayed in the way unseen and took every tap meant for the next card. The story could not go on by finger. | The card goes when its game does, in all fourteen games that have one. |
