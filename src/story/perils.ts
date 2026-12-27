@@ -115,7 +115,7 @@ export const adrift: {
     manus('Take this. Blow it, the next time. It was never once wrong in twenty-two years.'), felt('warm', manus("I'll want it back on Friday, for the match.")),
   ],
   home: [
-    you('There was a lantern on the slip, and nobody with it.'),
+    you('There was a lantern lit on the slip. It belonged to nobody there.'),
     you('Nóra was there with the net on her knee. She counted us.'),
     line('Three.', 'Nóra'),
     you('And she got up, and she went home.'),

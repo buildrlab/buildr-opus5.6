@@ -1071,3 +1071,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1065 | The last taps of the loom landed on Weave another, and the last pull on a fish made her jump. | The card and the jump button wait for the thumb to finish. |
 | 1066 | The race said nobody had pulled when she had only been out of time. | It counts only the strokes without a press. |
 | 1067 | Smaller things: a lantern's glow cut off along the ground, blue arrows on the loom, a doubled tip on the fog card, Packie's words about an empty pen. | All put right. |
+| 1068 | She said there was nobody with the lantern on the slip, with Nóra sitting beside it. | It says whose it was not. |
