@@ -1086,3 +1086,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1080 | After Friday's match one more tap began another. | A game just played is not offered again until she has been away from it. |
 | 1081 | Out of the sea in the chase she was put far nearer the door, without a word. | Back where she left the path, and it says what happened. |
 | 1082 | "Go towards the small light" ran behind the chase's own signs. | Not said there. |
+| 1083 | A thumb that never stopped still pressed "Don't show these" in the end, and every later card was gone. | That button waits for a real pause, however long it takes. |
+| 1084 | Running the wrong way in the night chase moved her on towards the door again and again. | She is put back at the nearest she had been, and only somebody still lost after that is taken on. |
+| 1085 | A card made in a slow moment had used up its waiting time before anybody saw it. | It counts from when it is on the screen. |

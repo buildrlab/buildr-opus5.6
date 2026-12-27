@@ -18,14 +18,17 @@ if (typeof addEventListener === 'function')
 
 /**
  * Whatever comes up in the middle of a game may come up under a thumb that is still at it, and those taps were not for it.
+ * `longest` is Infinity for what should not be pressed by mistake however long the tapping goes on.
  * Gives a function that says whether a click on it is one of them. Keys, and whatever presses a button without a pointer, are never kept waiting.
  */
-export function settling(): (e: MouseEvent) => boolean {
-  const shown = performance.now();
+export function settling(longest = LONGEST): (e: MouseEvent) => boolean {
+  let shown = performance.now();
   const quiet = shown - last < BUSY ? BUSY : QUIET;
+  // Made in the middle of a slow moment, it is not seen until that is over.
+  requestAnimationFrame(() => requestAnimationFrame(() => (shown = performance.now())));
   return (e) => {
     if (e.detail === 0) return false;
     // By when the finger came down: a slow press is not a pause.
-    return last < shown || (last < shown + LONGEST && last - Math.max(shown, before) < quiet);
+    return last < shown || (last < shown + longest && last - Math.max(shown, before) < quiet);
   };
 }

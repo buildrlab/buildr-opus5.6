@@ -688,13 +688,14 @@ export class Ui {
       box.querySelectorAll<HTMLButtonElement>('[data-hands]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.hands as Device)));
       const close = box.querySelector<HTMLButtonElement>('[data-a=close]')!;
       const early = settling();
+      const mistaken = settling(Infinity);
       close.addEventListener('click', (e) => {
         if (first && early(e)) return;
         this.sound();
         opts.close();
       });
       box.querySelector<HTMLElement>('[data-a=never]')?.addEventListener('click', (e) => {
-        if (early(e)) return;
+        if (mistaken(e)) return;
         opts.never?.();
         opts.close();
       });

@@ -138,6 +138,7 @@ export class Chase {
     this.to.copy(to);
     this.radius = radius;
     this.dry.copy(state.player.position);
+    this.nearest.copy(state.player.position);
     this.moved.t = 0;
     this.returned = 0;
     Object.assign(this, { caught: 0, shouts: 0, time: 0, since: 0, stray: 0, told: 0, look: 'clear', lookFor: 0, holding: null });
@@ -435,16 +436,22 @@ export class Chase {
     // A careful run is over inside five minutes. From there on it moves her along every so often whatever she does.
     const late = this.time > 300;
     if (late) gain.most = Math.min(gain.most, 20);
-    if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, Math.max(0, gain.t - (late ? 0 : 12))];
-    else if (!this.hunt!.chased) gain.t += dt;
+    if (this.left < gain.best - 12) {
+      [gain.best, gain.t] = [this.left, Math.max(0, gain.t - (late ? 0 : 12))];
+      this.nearest.copy(this.dry);
+    } else if (!this.hunt!.chased) gain.t += dt;
     if (gain.t < gain.most) return;
-    // Off the way altogether, she is only put back on it. If that is no help she is taken on.
-    this.lift(this.hunt!.astray > 20 && this.returned++ < 2);
+    // Gone off, or running the wrong way, she is only put back at the nearest she has been. If that is no help she is taken on.
+    const wrong = this.left > gain.best + 30;
+    if (wrong) this.dry.copy(this.nearest);
+    this.lift((wrong || this.hunt!.astray > 20) && this.returned++ < 4);
   }
   private wet = 0;
   private returned = 0;
   /** The last of the way that she stood on. */
   private dry = new THREE.Vector3();
+  /** Where she was when she had the least left to go. */
+  private nearest = new THREE.Vector3();
   /** What has been done with her, in words, and for how much longer it is said. */
   private moved = { said: '', t: 0 };
   /** Out of the sea, or from far off it, she is only put back where she left the way. */
@@ -471,7 +478,7 @@ export class Chase {
       deps.place(v, Math.atan2(on.x - x, on.z - z));
       hunt!.scatter({ x, z });
       this.beats?.moved();
-      Object.assign(gain, { best: Infinity, t: 0, most: Math.max(18, gain.most * 0.5) });
+      Object.assign(gain, { best: Infinity, t: 0, most: Math.max(this.back ? 40 : 18, gain.most * 0.5) });
     }
     if (this.dip >= 1.7) {
       this.dip = -1;
