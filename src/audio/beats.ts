@@ -123,6 +123,27 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       line = { since: from, cut() { all.gain.setTargetAtTime(0, ac.currentTime, 0.12); const last = ac.createConstantSource(); last.onended = () => all.disconnect(); last.start(); last.stop(ac.currentTime + 1.5); } };
     }
 
+    // Somebody's engine, out past where she can see. The second time, it is shut off before it is far enough away.
+    if (of === 'engine' || of === 'engine-stops') {
+      const putt = mixer.pick('putt');
+      if (putt) {
+        const src = ac.createBufferSource(), out = ac.createGain(), far = ac.createBiquadFilter(), side = ac.createStereoPanner(), t = ac.currentTime, stops = of === 'engine-stops', long = stops ? 8.2 : 13;
+        src.buffer = putt; src.loop = true; far.type = 'lowpass'; far.frequency.value = 1300; side.pan.setValueAtTime(-0.5, t); side.pan.linearRampToValueAtTime(0.35, t + long);
+        out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.68, t + 1.8);
+        if (stops) {
+          out.gain.linearRampToValueAtTime(0.42, t + long - 0.7);
+          src.playbackRate.setValueAtTime(1, t + long - 0.7); src.playbackRate.linearRampToValueAtTime(0.4, t + long); out.gain.linearRampToValueAtTime(0, t + long);
+        } else { out.gain.setValueAtTime(0.68, t + 7); out.gain.linearRampToValueAtTime(0, t + long); }
+        src.connect(far).connect(side).connect(out).connect(mixer.effects);
+        src.onended = () => out.disconnect(); src.start(t); src.stop(t + long + 0.1);
+      }
+    }
+    // The bird in his field, while she reads what he wrote. Then somebody is walking.
+    if (of === 'bird-stops') {
+      for (let k = 0; k < 3; k++) play('corncrake', 0.32, { delay: 0.3 + 2.46 * k, pan: -0.4, room: 0.3, lowpass: 5200 });
+      for (let k = 0; k < 4; k++) play('long-grass', 0.11 * vary(0.15), { delay: 7.5 + 0.62 * k, pan: -0.4 + 0.04 * k, room: 0.2, rate: 0.85 * vary(0.06) });
+    }
+
     // One wave, a good while, and another. And something a long way behind her that is not asleep yet.
     if (of === 'dark') { play('wave', 0.2, { rate: 0.75, pan: -0.3, delay: 0.4, room: 0.3 }); play('curlew', 0.1, { delay: 3, pan: 0.6, room: 0.9, rate: 0.96, lowpass: 2600 }); play('wave', 0.15, { rate: 0.7, pan: 0.35, delay: 5.4, room: 0.3 }); }
   };

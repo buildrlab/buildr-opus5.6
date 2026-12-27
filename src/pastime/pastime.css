@@ -119,3 +119,9 @@
 #ui.sport .t-use[data-held]::after { display: block; content: attr(data-held); bottom: 20px; font: 500 13px/1 'Alegreya Sans', sans-serif; }
 /* Other people's talk can wait until the game is over: it was written up across whoever was playing. */
 #ui.sport .heard { visibility: hidden; }
+/* Leave, asking once more. */
+#ui button.sure { font-size: 0; background: rgb(255 207 125 / 0.9); color: #10222a; }
+#ui button.sure > * { display: none; }
+#ui button.sure::after { content: 'Really leave?'; font-size: 16px; }
+/* Going away, it is still under the thumb that comes down for the next game. */
+#ui .finish:not(.on) button { pointer-events: none; }

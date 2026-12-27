@@ -960,6 +960,8 @@ export class Music {
     if (of === 'stick') this.cue([['cello', 38, 0.5, 0.5, 7], ['cello', 39, 3.2, 0.36, 5.5]]);
     if (of === 'calls') this.quieten(1.2, 40);
     if (of === 'sheep') this.quieten(1.2, 14);
+    if (of === 'engine' || of === 'engine-stops') this.quieten(1.4, 14);
+    if (of === 'bird-stops') this.quieten(0.8, 14);
     if (of === 'call') this.quieten(0.5, 40);
     if (of === 'dark') this.quieten(2.4, 45);
     // There is nothing to hear but him, for as long as he is at it. And then he is not.

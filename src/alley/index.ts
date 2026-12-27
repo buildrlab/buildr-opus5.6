@@ -6,12 +6,13 @@
 import { bigWord } from '../pastime/word';
 import { CALM, GOAL, SCORED, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
+import { hands } from '../pastime/hands';
 import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
 import { upTo } from '../game/shells';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
-import { Finish, reward, type Ending } from '../pastime/finish';
+import { Finish, day, reward, type Ending } from '../pastime/finish';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import type { Play } from '../gaa/play';
@@ -113,6 +114,7 @@ class Alley implements Sport {
   private card: Ending | null = null;
   /** Said once for each ball that she let go by. */
   private scolded = false;
+  private missed = false;
   private court: Court;
   private rng: () => number;
   private phase: Phase = 'wait';
@@ -259,6 +261,7 @@ class Alley implements Sport {
     // The signs come back for somebody who was well beaten.
     this.learnt = this.kept.won + this.kept.lost > 0 && !this.mercy.help ? 9 : 0;
     this.dry = 0;
+    this.lost = false;
     this.faults = { soon: 0, late: 0 };
     this.still.reset();
     this.stand();
@@ -326,6 +329,22 @@ class Alley implements Sport {
     }
     const joy = this.closing ? 0 : phase === 'over' && this.points && this.t < 6 ? (hers ? 1 : 0.4) : phase === 'point' && this.t < 1.4 ? (hers ? 0.6 : 0.3) : 0;
     throng.update(dt, joy, 0, undefined, this.toWorld(this.ball, v));
+  }
+
+  /** Beaten, they sit down, and somebody else fancies their chances. */
+  private another(): void {
+    if (this.winner !== 'her' || !this.played || even.on || day.on) return;
+    const from = WHO.indexOf(this.who);
+    for (let i = 1; i < WHO.length; i++) {
+      const id = WHO[(from + i) % WHO.length]!;
+      const who = this.deps.life.people?.borrow?.(id);
+      if (!who) continue;
+      this.after.end();
+      this.rival?.back();
+      this.rival = new Rival(who);
+      this.who = id;
+      return;
+    }
   }
 
   /** Somebody to play against. */
@@ -436,7 +455,7 @@ class Alley implements Sport {
       if (Math.abs(him.vx) > 0.7 && him.vx * (this.meant[0] * 2.3 - him.x) < 0) him.blind += lerp(0.26, 0.14, level);
     }
     this.pressed = null;
-    this.scolded = false;
+    this.scolded = this.missed = false;
     foresee(this.ball, this.speed, -1, this.path);
     this.since = 0;
     this.meet();
@@ -633,6 +652,7 @@ class Alley implements Sport {
     else this.other++;
     this.points++;
     this.dry = hers ? 0 : this.dry + 1;
+    this.lost ||= this.dry > 1;
     this.server = this.winner;
     const long = this.rally;
     const record = long > kept.rally;
@@ -708,6 +728,8 @@ class Alley implements Sport {
       ...reward('alley', score, `All three shells. ${name} will be better the next time.`),
     };
     const { soon, late } = this.faults;
+    if (won && this.card.shells === 2 && kept.won > 1 && !eased)
+      this.card.hint = 'Next shell: win by six, or finish a point with the butt, low into the corner.';
     if (!won && soon + late > 2)
       this.card.hint =
         soon > late ? 'Wait for the ring. Press when it has closed right down on the ball.' : 'Press a little sooner, just as the ring closes on the ball.';
@@ -740,6 +762,7 @@ class Alley implements Sport {
       const choice = this.finished.ask(input);
       if (choice === 'leave') return this.stop();
       if (choice === 'again') {
+        this.another();
         this.afresh();
         this.wasHeld = true;
       }
@@ -875,7 +898,10 @@ class Alley implements Sport {
       // The first few she plays by herself, on the moment, for the look of it.
       const shown = this.easy && due <= 0;
       if (shown && this.learnt >= 3) this.dry = 0;
-      if (shown || (press && due < EARLY && due > -LATE * this.kind)) this.swing(shown ? 0 : -due);
+      if (shown || (press && due < EARLY && due > -LATE * this.kind)) {
+        if (!shown && this.lit) hands.pressed(-due);
+        this.swing(shown ? 0 : -due);
+      }
       else if (press && due < 8 && this.could && !this.scolded) {
         this.faults.soon++;
         this.hud.call('Too soon. Wait for the ring', 'poor');
@@ -889,6 +915,11 @@ class Alley implements Sport {
         if (this.could && !this.scolded) {
           this.faults.late++;
           this.hud.call('Press as the ring closes', 'poor');
+        }
+        // Too late for this one, but it says how much sooner she needs telling.
+        if (press && !this.missed && this.lit) {
+          this.missed = true;
+          hands.pressed(-due);
         }
         this.scolded = true;
         return;
@@ -1062,14 +1093,20 @@ class Alley implements Sport {
     return this.learnt < 3 + 2 * help || this.dry >= Math.max(1, lost - help);
   }
 
+  /** The word comes up as well as the ring until she has won twice, and again for the rest of any game that is going against her. */
+  private get lit(): boolean {
+    return this.learnt < 9 || (!even.on && (this.kept.won < 2 || this.lost));
+  }
+  private lost = false;
+
   private signal(device: Input['device']): void {
     const { phase, due, learnt } = this;
     const coming = phase === 'rally' && this.turn === 'her' && this.could && this.pressed === null && due < 8 && due > -LATE;
     this.hud.cue.show(
       phase === 'serve' && this.server === 'her' && this.due > 8 && (learnt < 6 || this.t > 6)
         ? 'press'
-        : coming && (learnt < 9 || (!this.kept.won && !even.on))
-          ? due < 0.11
+        : coming && this.lit
+          ? due < 0.11 + hands.lead
             ? 'now'
             : 'wait'
           : '',

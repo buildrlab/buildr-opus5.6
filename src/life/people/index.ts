@@ -760,7 +760,7 @@ export class People implements Asked {
     else o.position.copy(p.position);
     o.rotation.y = p.now?.yaw ?? p.yaw;
     o.scale.setScalar(p.body!.stool);
-    o.visible = p.body!.folk.root.visible;
+    o.visible = p.body!.folk.root.visible && !things.onDriftLog(this.world.sites.braziers, o.position);
   }
 
   private blanket: Blanket | null = null;

@@ -312,6 +312,15 @@ export class CameraRig {
     return BASE_FOV + cramped - this.together * 9 + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
   }
 
+  /** How far back it could stand if it looked this way, before it met a wall or a house. */
+  room(yaw: number): number {
+    const was = this.yaw;
+    this.yaw = yaw;
+    const { x, y, z } = this.focus;
+    const { free } = this.back(x, y + 1.55, z, this.pitch, this.distance, y + 0.95, true);
+    this.yaw = was;
+    return free;
+  }
   /** Is there only sky over her? */
   private roofless(): boolean {
     const { state, world } = this;

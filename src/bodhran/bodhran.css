@@ -104,3 +104,4 @@
 @media (prefers-reduced-motion: reduce) { .ripple { animation-duration: 0.01s; } .b-drum .skin { transition: none; } }
 /* Taps on the picture are strokes here, so no thumb stick is drawn under them. */
 #ui:has(.bod.on) .stick { opacity: 0; }
+.bod.busy .b-bar button:not(.leave) { opacity: 0; pointer-events: none; }

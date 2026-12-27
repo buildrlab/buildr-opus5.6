@@ -30,5 +30,10 @@ export const PACKIE = {
   wet: [say("The seals will send that back. They're honest enough.")],
   flag: [say("That's the flag. On you go."), say('Round that one, and mind your back.'), say('One more behind us.')],
   record: [say("I counted twice, and it came out the same. That's never happened with the sheep.")],
+  again: {
+    record: say('I told the sheep about the last one.', 'The wind has gone round since. That was not my doing.'),
+    near: say('You had me worried the last time.', 'The wind has gone round. Look before you leap at it.'),
+    long: say('I have the last one forgotten already.', "It's a new wind. Watch the ring, and it won't fool you."),
+  },
   done: [say('I walked the whole way round and I never struck a ball. My best yet.')],
 };

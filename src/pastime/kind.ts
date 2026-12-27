@@ -1,6 +1,7 @@
 /** For whoever is finding a game hard, or has stopped playing it. Shared by the island's games, and none of them ever mentions it. */
 import type { Input } from '../core/input';
 import { even } from '../game/form';
+import './sure';
 
 /** Seconds of nothing before she is told in plain words what to do, and before the game is put away for her. */
 const HINT = 16;

@@ -64,11 +64,13 @@ export class Weave {
     random: () => number,
     /** 0 to 3, for somebody it went badly for. */
     private help = 0,
+    /** Not her first cloth, so the paper need not be the one she had before. */
+    again = false,
   ) {
     // Where the paper says to turn. A plain zigzag to begin with, and then a pattern that has to be read.
     const turns = new Set<number>();
     const each = Math.round(lerp(10, 5, level));
-    for (let p = TWILL; p < PICKS - 3; p += each + (level > 0.3 ? Math.floor(random() * 4) - 1 : 0)) turns.add(p);
+    for (let p = TWILL; p < PICKS - 3; p += each + (level > 0.3 || again ? Math.floor(random() * 4) - 1 : 0)) turns.add(p);
     this.turns = turns;
   }
 

@@ -457,6 +457,7 @@ class PocFada implements Sport {
       const choice = this.finish.ask(input);
       if (choice === 'leave') return this.stop();
       if (choice === 'again') {
+        this.round();
         this.afresh();
         this.wasHeld = true;
       } else playing.t += dt;
@@ -580,11 +581,21 @@ class PocFada implements Sport {
     this.tips(input.device);
   }
 
+  /** Another go is another day on the hill: the wind has gone round, and Packie remembers the last one. */
+  private round(): void {
+    if (even.on) return;
+    this.veer += (0.7 + 0.9 * this.rng()) * (this.rng() < 0.5 ? -1 : 1);
+    if (this.said) this.hear([PACKIE.again[this.said]], false);
+    this.said = null;
+  }
+  private veer = 0;
+  private said: 'record' | 'long' | 'near' | null = null;
+
   /** The island's own wind, and a little of the hill's. It holds from the moment she lets go, so that the ring keeps its word. */
   private breeze(): void {
     const { state } = this.deps;
     const base = Math.hypot(state.wind.x, state.wind.z);
-    const way = base > 0.01 ? Math.atan2(state.wind.x, state.wind.z) : 2;
+    const way = (base > 0.01 ? Math.atan2(state.wind.x, state.wind.z) : 2) + (even.on ? 0 : this.veer);
     // It gets up a little each time she beats him, and lies down for somebody new.
     const { form, struck } = this.kept;
     const more = even.on ? 1 : struck < 5 ? 0.5 : 0.8 + form * 0.25;
@@ -835,12 +846,13 @@ class PocFada implements Sport {
       this.keep();
     }
     const { shells, hint } = reward('pocfada', score, 'All three shells. There will be more wind the next time.');
+    this.said = pucks < par ? 'record' : pucks > par + 3 ? 'long' : 'near';
     this.end({
       title: 'Poc Fada',
       result: `Home in ${pucks} pucks`,
       best: `${record ? 'Your best yet' : `Your best is ${best}`}. Packie's is ${par}`,
       shells,
-      hint: (pucks > par && this.fault()) || hint,
+      hint: (pucks > par && this.fault()) || (pucks < par && shells! < 3 ? "Next shell: beat Packie's best again, now that he is watching." : hint),
     });
   }
 

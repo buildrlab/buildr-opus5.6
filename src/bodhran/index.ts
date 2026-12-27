@@ -215,9 +215,13 @@ class Drummer implements Sport {
     const turn = pressed(15) ? 1 : pressed(14) ? 3 : 0;
     this.pad = now;
     if (leave) return this.stop();
-    if (turn) return this.change(KINDS[(KINDS.indexOf(this.kind) + turn) % KINDS.length]!);
+    // Well into a tune there is no other to be had until it is over, so a stray tap cannot start it all again.
+    const busy = this.phase === 'play' && this.since > 8;
+    this.hud.busy(busy);
+    if (turn && !busy) return this.change(KINDS[(KINDS.indexOf(this.kind) + turn) % KINDS.length]!);
     for (let ask = this.hud.ask(); ask; ask = this.hud.ask()) {
       if (ask === 'leave') return this.stop();
+      if (busy) continue;
       if (ask !== 'again') return this.change(ask);
       // Enter, while they are still clapping.
       if (this.phase === 'rest' && this.since > 1.2 && !this.finish.open && !even.on) return this.change(this.kind);

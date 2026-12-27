@@ -1,4 +1,5 @@
 /** Delia's loom, in the room at the back of the red door. The core hands over the player and the camera while `active`. */
+import { hands } from '../pastime/hands';
 import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { Device, Input } from '../core/input';
@@ -314,7 +315,7 @@ class Weaving implements Sport {
       /* As above. */
     }
     // The same paper for everybody on Pattern Day.
-    this.weave = new Weave(this.form.level, even.on ? ctx.rng('loom-pattern') : this.random, this.owed.help);
+    this.weave = new Weave(this.form.level, even.on ? ctx.rng('loom-pattern') : this.random, this.owed.help, this.cloths > 0 && !even.on);
     this.phase = 'weave';
     this.t = 0;
     hud.mode('weave');
@@ -332,7 +333,10 @@ class Weaving implements Sport {
     const wants = w.done ? null : w.phase === 'throw' ? 'throw' : 'beat';
     const { due } = w;
     const turn = w.turning && w.phase === 'throw' ? (-w.way as 1 | -1) : 0;
-    hud.want(wants, clamp(1 - due / 0.55), due < 0.05, turn);
+    // It lights sooner for slower hands, but never before the shuttle has gone, and less so once the cloth is a hard one.
+    const early = hands.lead * (1 - 0.6 * w.level);
+    const lead = w.phase === 'throw' ? Math.min(early, w.gap - 0.15) : early;
+    hud.want(wants, clamp(1 - (due - lead) / 0.55), due < 0.05 + lead, turn);
     hud.along(n, n < PLAIN ? 'Plain' : n < TWILL ? 'Twill' : 'Herringbone');
     this.tell(w, turn, device);
     // Some take their time. Delia cuts it where it is, and it is still a piece of cloth.
@@ -390,11 +394,13 @@ class Weaving implements Sport {
     const easy = n <= FEEL;
     if (what === 'throw') {
       loom.throw(w.side);
+      if (n) hands.pressed(off);
       events.emit('loom:throw', { position: AT, side: w.side });
-      if (!easy && grade === 'slack') hud.word(off < 0 ? 'Thrown early' : 'Thrown late');
+      if (!easy && grade === 'slack') this.fault(off < 0 ? 'Thrown early' : 'Thrown late');
     } else if (what === 'land') events.emit('loom:land', { position: AT, side: -w.side });
     else if (what === 'caught') {
       count.caught++;
+      hands.pressed(-w.due);
       loom.beat(0.4);
       events.emit('loom:caught', { position: AT });
       hud.word('Caught the shuttle. Let it land first');
@@ -408,6 +414,7 @@ class Weaving implements Sport {
       this.missedTurns++;
       hud.word('Missed the turn. It goes on the way it was');
     } else if (what === 'beat') {
+      hands.pressed(off);
       loom.cloth.add(n - 1, w.cloth[n - 1]);
       loom.beat(grade === 'true' ? 1 : 0.75);
       events.emit('loom:beat', { position: AT, force: grade === 'true' ? 1 : 0.7, ease: w.ease });
@@ -419,13 +426,23 @@ class Weaving implements Sport {
       }
       if (easy) hud.word(n === FEEL ? 'That is the whole of it' : 'Good', true);
       else if (grade === 'true') hud.word(w.run > 0 && w.run % 10 === 0 ? `${w.run} even throws` : 'Tight', true);
-      else if (grade === 'near') hud.word(off < 0 ? 'A shade early' : 'A shade late');
-      else if (grade === 'slack') hud.word(off < 0 ? 'Too soon. It pulls the edge in' : 'Slack. Beat sooner');
+      else if (grade === 'near') this.fault(off < 0 ? 'A shade early' : 'A shade late');
+      else if (grade === 'slack') this.fault(off < 0 ? 'Too soon. It pulls the edge in' : 'Slack. Beat sooner');
     } else if (what === 'part') {
       events.emit('loom:part', { position: AT });
       hud.word(n === PLAIN ? 'Twill' : 'Herringbone', true);
     }
   }
+
+  /** Once is telling her. The same again a second later is nagging. */
+  private fault(text: string): void {
+    if (text === this.scold && this.t - this.scoldAt < 7) return;
+    this.scold = text;
+    this.scoldAt = this.t;
+    this.hud.word(text);
+  }
+  private scold = '';
+  private scoldAt = -9;
 
   private finish(): void {
     const w = this.weave!;

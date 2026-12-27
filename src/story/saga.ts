@@ -29,6 +29,8 @@ const told = (tale: Tale, l: string | StoryLine): StoryLine => ({ ...(typeof l =
 const seen = (view: NonNullable<StoryLine['view']>, l: StoryLine): StoryLine => ({ ...l, view });
 /** Said with something held up to look at. */
 const shown = (show: Exhibit, l: string | StoryLine): StoryLine => { const it = typeof l === 'string' ? line(l) : l; return { ...it, show, hold: (it.hold ?? 3) + 1.2 }; };
+/** Said while something is to be heard, out of sight. */
+const heard = (hear: NonNullable<StoryLine['hear']>, l: StoryLine): StoryLine => ({ ...l, hear });
 const UPSIDE = (): StoryLine => seen('name', line("There. It's only upside down till she's turned over."));
 const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t === 'string' ? line(t) : t));
 const you = (text: string) => line(text, 'You');
@@ -46,6 +48,16 @@ const colmLetter = (...found: (string | StoryLine)[]): StoryLine[] => [
   you("It isn't for me."),
   line("No. But I think it was you that was to bring it."),
 ];
+
+/** Sorcha, when his bed is found empty, and what is on her mind because of what was said to him that evening. */
+const lost = (said: Record<string, StoryLine[]>, rest: StoryLine[]): If => {
+  const first = [
+    felt('afraid', line('Is he with you? Tell me he is with you.')),
+    you('Who?'),
+    felt('afraid', line('Tadhg. His bed is empty. The window is open, and his coat is on the back of the door.')),
+  ];
+  return when(Object.fromEntries(Object.entries(said).map(([mark, lines]) => [mark, [...first, ...lines, ...rest]])), [...first, ...rest]);
+};
 
 /** Packie, on the big night, with an empty chair at his elbow. */
 const chair = [
@@ -114,6 +126,13 @@ export const chapters: Chapter[] = [
           seen('lit', felt('grieving', line('But they all agree on this. Somebody lit a light, and the men who were after them saw it.'))),
           you('And then?'),
           seen('dark', felt('grieving', line('And then there was one man left, up on a ledge, to tell it.'))),
+          line("Mind yourself over there. If the door of that house sticks, lift it, and it will let you in."),
+        ],
+        // The very words that are on the card. He has given himself away, and he owns up on Saturday.
+        replies: [
+          reply("That's what it says on my card.", 'colm-caught', felt('lying', 'Is it? Well. It must be a famous door.')),
+          reply('How do you know that?', 'colm-asked', felt('lying', "I'm the postman. I know what every door on the island does.")),
+          reply("I'll remember that.", 'colm-missed', felt('lying', "Do. Don't remember who said it.")),
         ],
         last: say("There's a story about a dog as well. He went in at the back of that cave and came out in Glencolmcille.", seen('dog', line("I'd keep yours beside you. That's a long way to go and collect him."))),
       },
@@ -176,6 +195,8 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Go back and talk to Nóra', near: 110,
         lines: [
+          you('Somebody had a lamp in my window last night.'),
+          felt('lying', line('Had they? It would be for the damp.')),
           seen('homes', line("Look along at the chimneys. Count what's coming out of them.")),
           you('One. Yours.'),
           felt('worried', line("Nobody cuts turf for a house they're leaving. No turf, no fire. That's how a place goes.")),
@@ -185,7 +206,7 @@ export const chapters: Chapter[] = [
           felt('shut', line('My grandfather Dan carried her out of that door to the boat. Ask me another day.')),
         ],
       },
-      { do: 'go', to: 'bench', near: 120, goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
+      { do: 'go', to: 'bench', near: 120, goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), heard('engine', seen('homes', line("It doesn't look like much. It looks like twice as much."))), seen('homes', felt('worried', line("There's an engine out there, close in. It misses a beat. I can't see a boat.")))) },
       { do: 'scene', id: 'roof' },
       {
         do: 'follow', to: 'farfield', goal: 'Follow the man with the lantern', how: 'Keep well back. When he stops, stand still or get down.',
@@ -295,7 +316,7 @@ export const chapters: Chapter[] = [
         good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it.", "Packie won't leave the sheep, in case that man comes back. Would you fill a can at the well for him?"),
         poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it.", "Packie won't leave the sheep, in case that man comes back. Would you fill a can at the well for him?"),
       },
-      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), 'Packie is up there minding them. He has not missed her yet.') },
+      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), heard('engine-stops', line('Packie is up there minding them. He has not missed her yet.')), felt('worried', line('That engine again, in the dark. It got as far as the point, and then it stopped.'))) },
     ],
   },
   {
@@ -310,7 +331,7 @@ export const chapters: Chapter[] = [
             felt('shut', line("I read mine. It's under that tin. I start in the fish factory in Killybegs on Monday.")),
             you("And who's the boat for?"),
             line("Nobody. I can't leave a thing half made. It's a sickness."),
-            shown('plan', 'She only needs the last of her canvas put on. Have you two hands?'),
+            felt('worried', line('Tadhg saw you on Monday night, creeping up to the far field.')),
           ],
         }, [
           line("I'm Sorcha. Mind the tar."),
@@ -318,8 +339,15 @@ export const chapters: Chapter[] = [
           felt('shut', line("Nobody. I start in the fish factory in Killybegs on Monday. My lad Tadhg needs shoes.")),
           you('So why finish her?'),
           line("I can't leave a thing half made. It's a sickness."),
-          shown('plan', 'She only needs the last of her canvas put on. Have you two hands?'),
+          felt('worried', line('Tadhg saw you on Monday night, creeping up to the far field.')),
         ]),
+        // Whatever she says here, the sergeant has it on Thursday.
+        replies: [
+          reply('I was following a man with a lantern.', 'told-lantern', felt('shut', 'Were you? Then I would say no more about it. Nobody here does.')),
+          reply('I was walking the dog.', 'told-dog', "In the dark. On your hands and knees. He must be a very low dog."),
+          reply('He must have dreamt it.', 'told-dream', "He must. He dreams with his boots on."),
+        ],
+        last: [shown('plan', 'She only needs the last of her canvas put on. Have you two hands?')],
       },
       { do: 'go', to: 'hull', goal: 'Hold the canvas for Sorcha', act: 'Take hold of the canvas', lines: say('Pull it till it sings. If it goes slack on us, she leaks.', 'You can see daylight through her until the last coat of tar.', 'Then you can put the sea on the other side of it.') },
       {
@@ -387,7 +415,7 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'read', title: 'On the Back of an Envelope',
-        body: 'The far field. In the morning, early.\n\nBring the dog.\n\nManus Friel',
+        body: 'The far field. In the morning, early.\n\nBring the dog.\n\nManus Friel', hear: 'bird-stops',
       },
     ],
   },
@@ -447,6 +475,11 @@ export const chapters: Chapter[] = [
           you('Would he mind?'),
           felt('warm', line("He'd mind if we didn't.")), line('If the county wants to know is anybody living here, it can come in and try to get a seat.'),
         ],
+        replies: [
+          reply("I'll sit beside it.", 'plate-sit', felt('warm', "Do. He'd pretend that he didn't mind.")),
+          reply('Will I wash it for you?', 'plate-wash', felt('grieving', 'Not tonight, love.')),
+          reply('Did he like your scones?', 'plate-scone', felt('warm', 'He was the only one who ever finished them.')),
+        ],
         last: [felt('grieving', line("Leave that plate where it is. I'll wash it on Sunday."))],
       },
     ],
@@ -463,8 +496,13 @@ export const chapters: Chapter[] = [
           line('Here I am the fastest in the school.'),
           you("You're the only one in the school."),
           line("I'm still the fastest."),
-          line('Nóra is telling the Balor story tonight. You have to come.'), line('I know it already. I only go to make sure she gets it right.'),
         ],
+        replies: [
+          reply("I'm asking you.", 'tadhg-ask', felt('warm', "Stay."), "I didn't know I knew that."),
+          reply('Then draw your own box.', 'tadhg-draw', felt('warm', 'Am I let do that?'), "I'm not going to ask. I'm going to get a crayon."),
+          reply('Your mam will know best.', 'tadhg-mam', felt('shut', "That's what people say when they don't want to be asked.")),
+        ],
+        last: say('Nóra is telling the Balor story tonight. You have to come.', 'I know it already. I only go to make sure she gets it right.'),
       },
       { do: 'gather', at: 'fire', who: { nora: 'sit', tadhg: 'sit' } },
       {
@@ -493,14 +531,15 @@ export const chapters: Chapter[] = [
       { do: 'gather', at: 'fire', who: { sorcha: 'stand', nora: 'away', tadhg: 'away' } },
       {
         do: 'talk', to: 'sorcha', goal: 'Somebody is calling out in the dark',
-        lines: [
-          felt('afraid', line('Is he with you? Tell me he is with you.')),
-          you('Who?'),
-          felt('afraid', line('Tadhg. His bed is empty. The window is open, and his coat is on the back of the door.')),
+        lines: lost({
+          'tadhg-ask': [you('He told me today that he wants to stay.'), felt('grieving', line('Did he? He never told me. I never asked him.'))],
+          'tadhg-draw': [felt('grieving', line('There are boxes drawn all over his table. Dozens of them. Every one is ticked.'))],
+          'tadhg-mam': [you('He asked me about his form. I sent him to you.'), felt('grieving', line('He came. I told him I was busy.'))],
+        }, [
           felt('worried', you('He said he saw a horse. Out by the lough.')),
           felt('afraid', line("We haven't got a black horse.")),
           line("I'll take the shore. You take the lough. Shout if you see him. Shout anyway."),
-        ],
+        ]),
       },
       { do: 'gather', at: 'tomb', who: { nora: 'sit', tadhg: 'sleep' }, leave: 'fire' },
       { do: 'go', to: 'lough', goal: 'Find Tadhg. Look by the lough', near: 120, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me.", 'I never saw it before in my life. It knows me, though.'), act: 'Hold out your hand' },
@@ -575,6 +614,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'colm', near: 70, goal: 'Go to Colm. He has something for you',
         lines: when({
+          'colm-caught': colmLetter('That is how I found you. I wrote the card.', felt('worried', 'You had me caught on the strand, with that door. I told a lie to your face, and my ears went red.')),
           'road-card': colmLetter('That is how I found you. I wrote the card.', felt('worried', 'You showed it to me on Slieve League, and I told a lie to your face.')),
         }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
       },
@@ -626,6 +666,11 @@ export const chapters: Chapter[] = [
           'boat-una': [line('Two more orders, the same as the Una.'), you('Two?'), felt('warm', line("The big man, and his brother-in-law. So that's three boats. I let myself count.")), line('I wrote to Killybegs. I said I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm not to look.")],
           'boat-dan': [line('Nóra came down to see the Dan Coyle. She put her hand on her, and said she was a bit narrow.'), line('Then she told the mainland men nobody else could build one like it. So I have two orders.'), you('So you ticked stay.'), line('I wrote to Killybegs. I said I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm not to look.")],
         }, [line('Two more orders. The big man, and his brother-in-law. He wants his called Never.'), you('Never?'), line('To go with Better Late. They paid half of it down, so they are very funny.'), line('I wrote to Killybegs. I said I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm not to look.")]),
+        last: when({
+          'sorcha-ask': [felt('warm', line("You asked me what I wanted to do. It's this. I had to hear somebody ask."))],
+          'sorcha-two': [felt('warm', line('You were the one who said two. I went home and counted to three, by myself.'))],
+          'sorcha-steady': [felt('warm', line("You told me the factory was steady. It is. So is a wall, and I don't want to look at one."))],
+        }, [felt('warm', line("I took down the tin, and I ticked it. My hand was steady as you like."))]),
       },
       {
         do: 'read', title: 'FORM by Tadhg Breen',
@@ -682,6 +727,11 @@ export const chapters: Chapter[] = [
           you('What did you say?'),
           line('I said, one of the houses on your list.'),
         ]),
+        last: when({
+          'plate-sit': [felt('warm', line("I washed his plate. Then I put it back out, beside where you sat."))],
+          'plate-wash': [felt('warm', line('I washed his plate myself. I took my time over it. You can dry it.'))],
+          'plate-scone': [felt('warm', line("That scone is gone off his plate. I'm not asking who. Bosun won't look at me."))],
+        }, [felt('warm', line('I washed his plate. Then I put it back out.'))]),
       },
       {
         do: 'talk', to: 'packie', goal: 'Go over to Packie',

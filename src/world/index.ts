@@ -66,7 +66,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     lighthouses: s.lighthouses.map((l) => ({
       ...spot(l), id: l.id, base: v3(l.base), lamp: v3(l.lamp), gallery: spot(l.gallery), radius: l.radius,
     })),
-    braziers: s.braziers.map((b) => ({ ...spot(b), bowl: v3(b.bowl) })),
+    braziers: s.braziers.map((b) => ({ ...spot(b), bowl: v3(b.bowl), plain: b.plain })),
     pages: s.pages.map(spot), shards: s.shards.map(spot),
     chimes: s.chimes.map((c) => ({ ...spot(c), top: v3(c.top) })),
     launch: spot(s.launch),

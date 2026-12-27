@@ -393,7 +393,7 @@ export interface GameEvents {
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
   /** A moment inside a filmed scene that ought to be heard. The harbour lamp: struck, blown out, lit, and then seen from out at sea. The black horse: there, her hand on its nose,
    *  and up on its hind legs. The sheep at her window. The call from the kiosk, 5.2 s before he hangs up. The first Sunday: the dark, and the one lamp in it. */
-  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp' | 'creak' | 'plank' | 'hearth' | 'snore' | 'squeal' | 'stirs' | 'latch' | 'wakes' | 'tick' | 'eight' | 'hill' | 'men' | 'stick' | 'calls' | 'shore'; position?: THREE.Vector3 };
+  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp' | 'creak' | 'plank' | 'hearth' | 'snore' | 'squeal' | 'stirs' | 'latch' | 'wakes' | 'tick' | 'eight' | 'hill' | 'men' | 'stick' | 'calls' | 'shore' | 'engine' | 'engine-stops' | 'bird-stops'; position?: THREE.Vector3 };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };
@@ -481,7 +481,7 @@ export interface Sites {
   /** In play order: strand, moor, cliff, tide, summit. */
   lighthouses: LighthouseSite[];
   /** Stone fire bowls. [0] is the driftwood fire at the landing. `bowl` is where the flame sits. */
-  braziers: (Spot & { bowl: THREE.Vector3 })[];
+  braziers: (Spot & { bowl: THREE.Vector3; /** A driftwood fire on the shore, with a log beside it to sit on. */ plain?: boolean })[];
   /** Ten places where a small find rests, in the order a player tends to meet them. */
   pages: Spot[];
   /** Three buried lens shards on the moor. Bare turf; the dog digs here. */
@@ -915,6 +915,8 @@ export interface StoryLine {
   view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat' | 'ewe' | 'palms';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
+  /** Something to be heard from when this line comes up, a little ahead of the words about it. Nothing is seen. */
+  hear?: 'engine' | 'engine-stops';
   /** How they look as they say it, and until they say something else. */
   mood?: Mood;
   /** Seconds on screen. */

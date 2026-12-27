@@ -16,7 +16,7 @@ import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import type { Stage } from '../nollaig/midnight';
-import { creepie, keptStool } from '../life/people/things';
+import { creepie, keptStool, onDriftLog } from '../life/people/things';
 import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
 import { crew, roof, strand as shore, type Seat } from '../story/perils';
@@ -981,6 +981,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         const { ui, input } = this.deps;
         input.releaseMouse();
         input.clear();
+        if (step.hear) this.ctx.events.emit('saga:beat', { of: step.hear });
         yield ui.card({ title: step.title, text: step.body, look: step.look } as Parameters<Ui['card']>[0], 'paper');
         input.clear();
         return;
@@ -1047,6 +1048,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.stool ??= new THREE.Mesh(creepie(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
     this.stool.castShadow = this.stool.receiveShadow = true;
     this.stool.position.copy(state.player.position);
+    this.stool.visible = !onDriftLog(world.sites.braziers, this.stool.position);
     this.ctx.scene.add(this.stool);
   }
 
@@ -1242,13 +1244,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   }
 
   /** Waits for E at a place, with the way there on screen. */
-  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null, way: StoryLine[][] = [], over: () => boolean = () => false): Scene {
+  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null, way: StoryLine[][] = [], over: () => boolean = () => false, beside?: () => THREE.Vector3 | undefined): Scene {
     const { game, state } = this.deps;
     game.task = { text: goal, at };
     game.goal = at();
     let there = false;
     const usable = {
-      position: new THREE.Vector3(), radius, rank: -1, abroad: true,
+      position: new THREE.Vector3(), radius, rank: -1, abroad: true, beside,
       label: () => (label && game.free ? label : null),
       act: () => { there = true; },
       near: () => { const p = at(); if (p) usable.position.copy(p); },
@@ -1300,7 +1302,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     }
     // Sorcha has taken the shore.
     if (step.to === 'lough') this.ctx.events.emit('saga:beat', { of: 'shore', position: this.deps.world.sites.landing.position.clone() });
-    yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
+    // She is on the far side of the boat, and out of an upright phone's narrow picture.
+    const beside = step.to === 'hull' ? () => life.people?.list.find((p) => p.id === 'sorcha')?.position : undefined;
+    yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way, undefined, beside);
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
     if (step.to === 'farfield') return yield* this.atHisGate(step.lines);
@@ -1495,6 +1499,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (l.view !== was) shot = l.view ? this.point(l.view) : null;
       was = l.view;
       if (!n) yield* stage.fade(0, 0.5);
+      if (l.hear) this.ctx.events.emit('saga:beat', { of: l.hear });
       if (l.mood) life.feel?.(l.mood);
       if (l.view === 'inside' && n === 1) {
         this.ctx.events.emit('dog:bark', { position: state.dog.position.clone(), kind: 'alert' });
@@ -1671,7 +1676,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       this.boat();
       yield* this.speak(step.to, [{ who: HER, text: reply.say }, ...reply.then]);
     }
-    if (step.last) yield* this.speak(step.to, step.last);
+    if (step.last) yield* this.speak(step.to, this.chosen(step.last));
     if (step.clue) this.note(step.clue);
     ui.say([]);
     this.facing = false;
@@ -2929,7 +2934,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const meter = belief(ui.root, most);
     let weight = 0;
     for (const ask of step.asks) {
-      yield* this.speak('sergeant', ask.lines);
+      yield* this.speak('sergeant', this.chosen(ask.lines));
       if (ask.clue) this.note(ask.clue);
       this.speaker = 'her';
       ui.root.classList.add('answering');
@@ -3201,14 +3206,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     yield* this.speak('nora', roof.start.map((l) => ({ ...l, who: HER })));
     // From across the yard, with the sky behind whoever is up there, and high enough that no wall stands between.
     const yard = (near: number, position: THREE.Vector3): THREE.Vector3 => position.set(step.x + s * near + c * 4.4, 0, step.z + c * near - s * 4.4);
-    const walled = (up: number): boolean =>
+    const walled = (up: number, at = 1.3): boolean =>
       [11.5, 10.5, 9.5].some((near) => {
         const from = yard(near, new THREE.Vector3());
         from.y = world.heightAt(from.x, from.z) + up;
-        for (let k = 0; k < 0.8; k += 0.04) if (colliders.blocks(lerp(from.x, step.x, k), lerp(from.y, step.y + 1.3, k), lerp(from.z, step.z, k), 0.2)) return true;
+        for (let k = 0; k < 0.8; k += 0.04) if (colliders.blocks(lerp(from.x, step.x, k), lerp(from.y, step.y + at, k), lerp(from.z, step.z, k), 0.2)) return true;
         return false;
       });
-    const eye = [1.1, 1.5, 1.9, 2.3, 2.7, 3.1].find((up) => !walled(up)) ?? 2.3;
+    // Down to her feet if it can be, or the wall fills the bottom of an upright picture.
+    const eye = [1.1, 1.5, 1.9, 2.3, 2.7, 3.1, 3.5].find((up) => !walled(up, 0.3)) ?? [1.1, 1.5, 1.9, 2.3, 2.7, 3.1].find((up) => !walled(up)) ?? 2.3;
     stage.camera.play((t, position, target) => {
       yard(11.5 - Math.min(t, 9) * 0.22, position);
       position.y = world.heightAt(position.x, position.z) + eye;
@@ -3597,14 +3603,14 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       let said: 'wrong' | 'right' | null = null;
       yield () => (said = reel()) !== null;
       done = said === 'right';
-      if (!done || !body) ui.say(done ? step.right : step.wrong);
+      if (!done || !body) ui.say(done ? this.chosen(step.right) : step.wrong);
       if (done && !body) yield () => !ui.speaking;
     }
     ui.root.classList.remove('answering');
     this.raised = false;
     if (body) {
       stage.camera.play(this.shot, 0.5);
-      yield* this.speak('ingrid', step.right);
+      yield* this.speak('ingrid', this.chosen(step.right));
       ui.say([]);
       this.facing = false;
       life.people!.talk(null);

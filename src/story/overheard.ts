@@ -131,6 +131,12 @@ export const overheard: readonly Overheard[] = [
     ['sorcha', 'And the rest of it?'],
     ['delia', "Colm says it's in the post.", 'sorcha'],
   ]),
+  // Said out loud, in front of anybody. On Thursday it will sound different.
+  between('corner', 'boat', [
+    ['ingrid', 'If Manus mows the corner with the nest, I will kill him.'],
+    ['delia', 'Did you tell him that?'],
+    ['ingrid', 'Twice. The second time he took off his hat.', 'delia'],
+  ], { before: 'scene:adrift' }),
   between('net', 'boat', [
     ['tadhg', 'Is the net finished yet, Nóra?'],
     ['nora', 'Nearly.'],

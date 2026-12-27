@@ -37,6 +37,26 @@ export const clues: readonly Clue[] = [
   { id: 'keel', name: 'The mark of a keel', note: 'High on the strand, above the weed. Only the top of the tide would float a boat there.' },
 ];
 
+/** Packie, about Monday night and the lamp in her window. */
+const lamp: StoryLine[] = [
+  you('On Monday night, that was Manus on my roof.'),
+  line('It was. Twice a year, and after every storm. We all knew. Nobody was let say it to him.'),
+  felt('warm', line('He lit the lamp in the window every Sunday for sixty years. He said it was for the damp.')),
+  felt('grieving', line('He sat behind her at school. He was only waiting for her to turn round.')),
+];
+
+const SAW = 'Tadhg Breen saw you on Monday night, with no light, creeping up to the far field.';
+const BEFORE = [felt('worried', you('It misses a beat. I have heard that engine before. Twice.'))];
+/** What is on the tape, once she has stopped it in the right place. */
+const onTape = (hers: StoryLine[]): StoryLine[] => [
+  felt('afraid', line('There. He stops.', 'Ingrid')),
+  line('And that is an engine. Ten past two. It goes in to the strand.', 'Ingrid'),
+  ...hers,
+  line('Who lands on a strand, when there is a good pier?', 'Ingrid'),
+  felt('worried', you('Somebody who does not want to be asked.')),
+  felt('afraid', line('His boat will have left a mark. If I can think of it, he can think of it also. Go.', 'Ingrid')),
+];
+
 /** Thursday. He asked her to come up in the morning. */
 /** The first minute in the cell, with the door shut. */
 export const shutIn = say(felt('afraid', 'He turned the key twice.'), felt('grieving', 'I had known them all since Monday. That was the whole of who knew me.'));
@@ -48,7 +68,7 @@ export const field: Chapter = {
     {
       do: 'go', to: 'farfield', goal: 'Go up to Manus in the far field', near: 230,
       way: [
-        say('The far field, in the morning. Bring the dog. I have it in his writing.'),
+        say(felt('worried', 'I woke in the night, and I did not know why. The bird had stopped.'), 'The far field, in the morning. Bring the dog. I have it in his writing.'),
         say("There's no smoke from his side of the hill. He said he had to shave."),
         say('I know that wall. That is where the lantern went out on Monday.', 'Bosun has gone on ahead. He is not barking.'),
       ],
@@ -119,10 +139,14 @@ export const field: Chapter = {
           ],
         },
         {
-          lines: say(
-            'Tadhg Breen saw you on Monday night, with no light, creeping up to the far field.',
-            'He told me so himself. He thought it would help you.',
-          ),
+          lines: {
+            marks: {
+              'told-lantern': say(SAW, 'You told his mother you were following a man with a lantern. Now tell me.'),
+              'told-dog': say(SAW, 'You told his mother you were walking the dog. I have that written down.'),
+              'told-dream': say(SAW, felt('shut', 'You told his mother that he dreamt it. He was very hurt.')),
+            },
+            else: say(SAW, 'He told me so himself. He thought it would help you.'),
+          },
           replies: [
             { say: 'I was following a man with a lantern.', weight: 0, then: say('What man?', felt('worried', "Him. I see. I was afraid you'd say that.")) },
             { say: 'I was walking the dog.', weight: 1, then: say('Behind a wall. On your hands and knees.', 'He says the dog was better at it.') },
@@ -292,13 +316,8 @@ export const run: Chapter = {
     {
       do: 'tape', goal: "Listen to Ingrid's tape", how: 'Wind through the night. Stop it where something is wrong.', clue: 'tape',
       wrong: [line('That is only him. He says it twenty thousand times in a night. He has one idea.', 'Ingrid')],
-      right: [
-        felt('afraid', line('There. He stops.', 'Ingrid')),
-        line('And that is an engine. Ten past two. It goes in to the strand.', 'Ingrid'),
-        line('Who lands on a strand, when there is a good pier?', 'Ingrid'),
-        felt('worried', you('Somebody who does not want to be asked.')),
-        felt('afraid', line('His boat will have left a mark. If I can think of it, he can think of it also. Go.', 'Ingrid')),
-      ],
+      // She has heard it twice, if she was here on Monday and Tuesday to hear it. Somebody who came straight to the murder was not.
+      right: { marks: { 'fish:good': onTape(BEFORE), 'fish:poor': onTape(BEFORE) }, else: onTape([]) },
     },
     {
       do: 'chase', to: 'keel', heat: 1, goal: 'Get to the beach without being caught', how: 'They know you are out now. Keep low, and keep moving.',
@@ -465,12 +484,20 @@ export const run: Chapter = {
     },
     {
       do: 'talk', to: 'packie', goal: 'Ask Packie about your roof',
-      lines: [
-        you('On Monday night, that was Manus on my roof.'),
-        line('It was. Twice a year, and after every storm. We all knew. Nobody was let say it to him.'),
-        felt('warm', line('He lit the lamp in the window every Sunday for sixty years. He said it was for the damp.')),
-        felt('grieving', line('He sat behind her at school. He was only waiting for her to turn round.')),
-      ],
+      lines: when({
+        'manus-long': [
+          felt('grieving', you('He had a thing to say to you. He was keeping it since the third year.')),
+          felt('grieving', line('What was it?')),
+          you('He never told me.'),
+          felt('grieving', line("It was sorry. I have the same one at home.")),
+          ...lamp,
+        ],
+        'manus-thanks': [
+          you('I thanked him for coming out to us. He said I would do the same.'),
+          felt('grieving', line("Then you will. He was never wrong about a player.")),
+          ...lamp,
+        ],
+      }, lamp),
       last: [felt('calm', you('I followed him home. I thought he was a burglar.')), felt('warm', line('He would have been delighted.'))],
     },
   ],

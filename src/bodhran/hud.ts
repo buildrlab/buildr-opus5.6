@@ -142,6 +142,9 @@ export class Hud {
     for (const pad of this.root.querySelectorAll<HTMLElement>('.b-pad')) pad.dataset.cue = cue[0] === pad.dataset.stick ? cue.slice(1) : '';
   }
 
+  busy(on: boolean): void {
+    this.root.classList.toggle('busy', on);
+  }
   buttons(now: GuestKind, device: Device, resting: boolean): void {
     const key = (k: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : '');
     const html = KINDS.map((k, i) => `<button class="small${k === now ? ' now' : ''}" data-ask="${k}" aria-pressed="${k === now}">${key(String(i + 1))}${LESSONS[k].name}</button>`).join('')

@@ -50,7 +50,8 @@ export class Idling {
   w = 0;
   private t = 0;
   private wait = 2.4;
-  private n = 0;
+  /** Not the same little habit first every time. */
+  private n = Math.floor(Math.random() * 400);
   private last: Kind | null = null;
   private side = 1;
   /** How much of her right hand it wants, when there is no lantern in it. */
@@ -67,6 +68,8 @@ export class Idling {
 
   /** Something terrible has happened: she stands and looks about her, holds on to her strap or her scarf, and does not fuss with her hair. */
   grave = false;
+  /** 0..1: enough light in the sky to want a hand over her eyes. */
+  sun = 1;
 
   /** True for what her hands do on her own body, and not to something beside it. */
   get near(): boolean {
@@ -125,7 +128,7 @@ export class Idling {
             : (k === 'pockets' || k === 'strap') && lit
               ? 0
               : k === 'brow'
-                ? TABLE.brow[1] * (1 + 2 * puffed)
+                ? TABLE.brow[1] * (puffed > 0.15 ? 1 + 2 * puffed : 0.45 * this.sun)
                 : k === 'hair'
                   ? TABLE.hair[1] * (1 + 9 * Math.min(0.5, this.wind))
                   : TABLE[k][1];

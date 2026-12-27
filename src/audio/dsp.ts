@@ -1791,11 +1791,12 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'hands': out = make(0.3); burst(out, sr, rnd, 0, 880 * v(0.12), 0.7, 0.012, 1.6); burst(out, sr, rnd, 0.018, 1300, 0.7, 0.01, 0.8); thud(out, 0, 150, 0.02, 0.6); break;
     case 'post': out = make(2.6); yield* modes(out, sr, [{ hz: 268, amp: 0.8, decay: 1.9 }, { hz: 271.5, amp: 0.5, decay: 1.7 }, { hz: 739, amp: 1, decay: 1.3 }, { hz: 1448, amp: 0.7, decay: 0.8 }, { hz: 2394, amp: 0.45, decay: 0.45 }, { hz: 3575, amp: 0.25, decay: 0.25 }], rnd); burst(out, sr, rnd, 0, 1500, 0.7, 0.006, 1.6); thud(out, 0, 120, 0.03, 0.8); break;
     case 'net': out = make(0.9); yield* swell(out, 0, 0.5, 700, 3800, 0.5, 1.4, 0.4); grains(out, 40, 0.02, 0.5, 1800, 5200, 2, 0.4, 0.003); thud(out, 0.02, 95, 0.05, 0.5); break;
-    // An engine in an open boat, some way off and coming in. Two seconds that go round.
+    // An engine in an open boat, some way off and coming in. Two seconds that go round, and in each of them it misses once. It is known by that.
     case 'putt': {
       out = make(2);
       for (let k = 0; k < 13; k++) {
-        const at = (k * 2) / 13 + 0.004, f = k % 2 ? 0.82 : 1;
+        if (k === 9) continue;
+        const at = (k * 2) / 13 + 0.004, f = (k % 2 ? 0.82 : 1) * (k === 10 ? 1.25 : 1);
         thud(out, at, 92 * v(0.03), 0.028, 0.8 * f);
         burst(out, sr, rnd, at, 330 * v(0.08), 1.6, 0.02, 1.5 * f, 0.003);
         burst(out, sr, rnd, at + 0.012, 760 * v(0.1), 1.2, 0.012, 0.6 * f, 0.002);

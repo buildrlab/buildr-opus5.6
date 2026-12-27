@@ -115,6 +115,9 @@ export class Match {
   private next: 0 | 1 = 0;
   private pressT = -1;
   private wasHeld = true;
+  /** Seconds that her other button has been down. A tap of it is a solo, but somebody holding it means to shoot. */
+  private other = 0;
+  private byOther = false;
   private want = { x: 0, y: 5 };
   /** Where the stick was when the kick began: running on must not push the ring about. */
   private lean = { x: 0, y: 0 };
@@ -461,12 +464,17 @@ export class Match {
     if (this.mine) {
       if (press && !busy) this.pressT = 0;
       if (this.pressT >= 0 && input.useHeld) this.pressT += dt;
+      this.other = input.jumpHeld ? this.other + dt : 0;
       if (this.pressT > 0.2 && !this.charge && !busy) {
         if (this.cleared) this.windUp();
         else {
           this.tip = 'Follow the dots out first, then you can shoot';
           this.pressT = 0.21;
         }
+      }
+      if (this.other > 0.25 && !this.charge && !busy && this.cleared) {
+        this.windUp();
+        this.byOther = true;
       }
       if (this.charge) {
         this.power = Math.min(1, this.power + dt / FILL);
@@ -479,7 +487,7 @@ export class Match {
         this.want.y = clamp(this.want.y + input.look.y * 9 + (my - lean.y) * 5 * dt, 0.4, 8.5);
         her.yaw = dampAngle(her.yaw, Math.atan2(this.want.x - her.x, host.line - her.z) - (this.ash ? 0.45 : 0), 10, dt);
         pace = 1.8;
-        if (release) {
+        if (this.byOther ? !input.jumpHeld : release) {
           her.move = this.hit;
           her.t = -LEAD[this.hit];
           her.goalX = this.want.x + this.waver();
@@ -524,6 +532,7 @@ export class Match {
   private windUp(): void {
     const { her, want, host } = this;
     this.charge = true;
+    this.byOther = false;
     this.power = this.over = 0;
     this.lean.x = this.push.x;
     this.lean.y = this.push.y;

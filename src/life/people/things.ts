@@ -33,6 +33,18 @@ export const fishBox = () =>
     return out;
   });
 
+/** Whether a spot is on the drift log beside the shore fire (drawn in world/places.ts). Whoever sits there needs no stool. */
+export function onDriftLog(fires: readonly { bowl: THREE.Vector3; yaw: number; plain?: boolean }[], at: THREE.Vector3): boolean {
+  return fires.some((f) => {
+    if (!f.plain) return false;
+    const [x, z] = [at.x - f.bowl.x, at.z - f.bowl.z];
+    const [c, s] = [Math.cos(f.yaw), Math.sin(f.yaw)];
+    const [lx, lz] = [x * c - z * s + 2.45, x * s + z * c - 1.35];
+    const t = Math.min(1, Math.max(0, (lx * 0.95 - lz * 2.8) / (0.95 ** 2 + 2.8 ** 2)));
+    return Math.hypot(lx - 0.95 * t + 0.16 * Math.sin(t * Math.PI), lz + 2.8 * t) < 0.38;
+  });
+}
+
 /** A creepie: a low stool on three legs, as stood beside every fire. */
 export const creepie = () =>
   bench((keep, m) => {

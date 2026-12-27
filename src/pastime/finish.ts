@@ -57,7 +57,7 @@ export class Finish {
     parent.append(this.root);
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
-      if (!b) return;
+      if (!b || !this.ending) return;
       b.blur();
       if (b.dataset.ask === 'share') void this.send(b);
       else this.asked = b.dataset.ask as Choice;

@@ -87,6 +87,8 @@ interface Lock {
   close?: number;
   /** 1 for an end as broad as the rest of it, where the scissors went across. */
   blunt?: number;
+  /** Where in its wave it is as it leaves the head. Left out, each lock has its own; locks that share one make a wave of the whole head. */
+  phase?: number;
   /** How much lighter it is at the end. */
   pale?: number;
   seed: number;
@@ -115,6 +117,8 @@ class Locks {
     look: HairLook,
     readonly rows: number,
     private scalp: Scalp | null = null,
+    /** How far a lock narrows to its end, 0..1. The finer shaders fray it as well; without them it comes to a point. */
+    private point = 0.72,
   ) {
     this.dark = new THREE.Color(look.dark);
     this.mid = new THREE.Color(look.mid);
@@ -129,6 +133,12 @@ class Locks {
     const { rows } = this;
     // Cut hair ends on the head; the rest leaves it, and hangs.
     const over = o.close ? rows : Math.max(2, Math.round(rows * clamp(1 - o.tail * 3.4, 0.36, 0.62)));
+    const { pts, out } = this.path(o, rows, over);
+    this.lay(pts, out, o.close ? rows : over * (o.held ?? 0.8), o);
+  }
+
+  /** The line a lock takes: over the head for the first `over` points, and hanging from there. */
+  private path(o: Lock, rows: number, over: number): { pts: THREE.Vector3[]; out: THREE.Vector3[] } {
     const pts: THREE.Vector3[] = [];
     const out: THREE.Vector3[] = [];
     const turn = Math.acos(clamp(o.from.dot(o.to), -1, 1)) || 1e-3;
@@ -159,11 +169,11 @@ class Locks {
     const side = new THREE.Vector3(away.z, 0, -away.x);
     const leave = pts[over];
     const going = new THREE.Vector3().subVectors(leave, pts[over - 1]).normalize();
-    const phase = o.seed * 6.283;
+    const phase = o.phase ?? o.seed * 6.283;
     const swing = 1 - 0.9 * (o.drape ?? 0);
     for (let i = 1; i <= rows - over; i++) {
       const t = i / (rows - over);
-      const w = o.wave * t * Math.sin(phase + t * 5.2);
+      const w = o.wave * (o.phase === undefined ? t : smooth(0, 0.45, t)) * Math.sin(phase + t * (o.phase === undefined ? 5.2 : 7.5));
       const p = leave.clone();
       p.y -= o.tail * (t - 0.12 * t * t * o.flick);
       // It goes on the way it was lying before its own weight turns it down.
@@ -178,7 +188,54 @@ class Locks {
       pts.push(p);
       out.push(new THREE.Vector3(away.x, 0.25 * (1 - t), away.z).normalize());
     }
-    this.lay(pts, out, o.close ? rows : over * (o.held ?? 0.8), o);
+    return { pts, out };
+  }
+
+  /**
+   * One unbroken sheet of hair through a row of neighbouring locks: the body of a head of hair, which the locks
+   * over it only give a surface. It moves with them. Its end is ragged, but nothing above that can be seen through.
+   */
+  curtain(across: Lock[], rows: number, strands: number, seed: number) {
+    const over = Math.round(rows * 0.45);
+    const lines = across.map((o) => this.path(o, rows, over).pts);
+    const cols = lines.length - 1;
+    const first = this.at.position.length / 3;
+    const [along, wide, n, a] = Array.from({ length: 4 }, () => new THREE.Vector3());
+    const c = new THREE.Color();
+    lines.forEach((pts, i) => {
+      const o = across[i];
+      const held = over * (o.held ?? 0.8);
+      const root = pts[Math.round(held)];
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows;
+        const p = pts[j];
+        along.subVectors(pts[Math.min(rows, j + 1)], pts[Math.max(0, j - 1)]).normalize();
+        wide.subVectors(lines[Math.min(cols, i + 1)][j], lines[Math.max(0, i - 1)][j]);
+        n.crossVectors(along, wide).normalize();
+        if (n.dot(a.set(p.x, Math.max(0, p.y - SKULL.y), p.z - SKULL.z)) < 0) n.negate();
+        if (n.y < -0.15) n.setY(-0.15).normalize();
+        const tone = clamp(o.shade * lerp(0.8, 1.12, smooth(0, 0.5, t)) + (o.pale ?? 0) * smooth(0.6, 1, t));
+        if (tone < 0.5) c.copy(this.dark).lerp(this.mid, tone * 2);
+        else c.copy(this.mid).lerp(this.light, (tone - 0.5) * 2);
+        this.at.position.push(p.x, p.y, p.z);
+        this.at.normal.push(n.x, n.y, n.z);
+        this.at.color.push(c.r, c.g, c.b);
+        this.at.aRoot.push(root.x, root.y, root.z);
+        // The shader thins a lock out from half way down; here that is only the last of it.
+        this.at.aLock.push(
+          ((i / cols) * 2 - 1) * strands,
+          t < 0.84 ? (t / 0.84) * 0.5 : 0.5 + ((t - 0.84) / 0.16) * 0.5,
+          seed,
+          clamp((j - held) / (rows - held)),
+        );
+        this.at.aAlong.push(along.x, along.y, along.z);
+        if (i && j) {
+          const k = first + i * (rows + 1) + j;
+          const b = k - rows - 1;
+          this.index.push(b - 1, k - 1, b, b, k - 1, k);
+        }
+      }
+    });
   }
 
   /** Hair that hangs beside the face lies on the cheek, not in it. */
@@ -211,7 +268,10 @@ class Locks {
       if (n.dot(out[i]) < 0) n.negate();
       // Hair is lit through, so its underside is never as dark as a solid's: a beard would show a black strap along the jaw.
       if (n.y < -0.15) n.setY(-0.15).normalize();
-      const w = o.width * lerp(0.3, 1, smooth(0, 0.34, t)) * (1 - 0.72 * (1 - 0.8 * (o.blunt ?? 0)) * smooth(0.6, 1, t));
+      const w =
+        o.width *
+        lerp(0.3, 1, smooth(0, 0.34, t)) *
+        (1 - this.point * (1 - 0.8 * (o.blunt ?? 0)) * smooth(this.point > 0.8 ? 0.5 : 0.6, 1, t));
       const free = held >= rows ? 0 : clamp((i - held) / (rows - held));
       // Dark where it grows, light at the ends.
       const s = clamp(
@@ -498,31 +558,60 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
 
   if (style === 'loose') {
     const part = (q: number, side: number) => dir(0.16 + side * 0.035, lerp(line(0.16) + 0.02, 2.0, q));
-    for (let layer = 0; layer < 2; layer++) {
-      const N = Math.round((layer ? (low ? 500 : 640) : 90) * many);
-      for (let i = 0; i < N; i++) {
-        const u = (i + 0.8 * r(1)) / N;
-        // Where it leaves the head: from the temple round the back to the other.
-        const lon = 0.86 + u * (2 * PI - 1.72);
-        const a = Math.min(lon, 2 * PI - lon);
-        const side = lon < PI ? 1 : -1;
-        const behind = smooth(1.1, 2.9, a);
-        const from = part(clamp(behind * 0.95 + (r(2) - 0.35) * 0.34), side);
-        const ahead = smooth(1.75, 1.05, a);
-        put(from, dir(lon + (r(4) - 0.5) * 0.16, lerp(0.08, -0.4, behind) - 0.5 * r(5)), {
-          drape: ahead,
-          tail: (0.1 + 0.03 * ahead + 0.045 * behind + 0.055 * r(6) * layer) * look.long,
-          width: (layer ? lerp(0.002, 0.0066, r(3) ** 1.4) : 0.03) * wide * (low ? 1.33 : 1),
-          lift: 0.0015 + 0.0045 * layer,
-          // Fullest over the crown, where it is lifted by what is under it.
-          full: 0.005 + layer * (0.009 + 0.011 * r(8)) * (1 - 0.3 * ahead),
-          shade: layer ? 0.24 + 0.5 * r(9) : 0.14,
-          flick: lerp(-0.3, 0.8, r(10)),
-          wave: (0.006 + 0.011 * r(11)) * Math.min(1.3, look.long),
-          pale: 0.3,
-          held: 0.86,
-        });
-      }
+    // One wave goes through the whole head of it, a little different from place to place, and the locks go with it.
+    const wave = (lon: number) => lon * 2.3 + 1.1 * Math.sin(lon * 3.1 + 0.7);
+    const uneven = (lon: number) => 0.55 * Math.sin(lon * 7.3 + 1) + 0.3 * Math.sin(lon * 17.1) + 0.3 * Math.sin(lon * 31.7 + 2);
+    const cols = low ? 44 : quality === 'medium' ? 72 : 100;
+    const body: Lock[] = [];
+    for (let i = 0; i <= cols; i++) {
+      const lon = 0.86 + (i / cols) * (2 * PI - 1.72);
+      const a = Math.min(lon, 2 * PI - lon);
+      const behind = smooth(1.1, 2.9, a);
+      const ahead = smooth(1.75, 1.05, a);
+      const lump = Math.sin(lon * 13 + 1.5 * Math.sin(lon * 5));
+      body.push({
+        // It crosses from one side of the parting to the other behind the crown.
+        from: part(clamp(behind * 0.95 - 0.03), clamp((PI - lon) * 4, -1, 1)),
+        to: dir(lon, lerp(0.08, -0.4, behind) - 0.2),
+        drape: ahead,
+        tail: (0.112 + 0.03 * ahead + 0.05 * behind + 0.017 * uneven(lon)) * look.long,
+        width: 0,
+        lift: 0.003,
+        full: 0.0085 + 0.002 * lump * (1 - ahead),
+        shade: 0.4 + 0.07 * lump,
+        flick: 0.2,
+        wave: 0.019 * Math.min(1.3, look.long),
+        phase: wave(lon),
+        pale: 0.2,
+        held: 0.86,
+        seed: 0,
+      });
+    }
+    locks.curtain(body, low ? 10 : 16, 15, 2.4);
+    const N = Math.round((low ? 500 : 640) * many);
+    for (let i = 0; i < N; i++) {
+      const u = (i + 0.8 * r(1)) / N;
+      // Where it leaves the head: from the temple round the back to the other.
+      const lon = 0.86 + u * (2 * PI - 1.72);
+      const a = Math.min(lon, 2 * PI - lon);
+      const side = lon < PI ? 1 : -1;
+      const behind = smooth(1.1, 2.9, a);
+      const from = part(clamp(behind * 0.95 + (r(2) - 0.35) * 0.34), side);
+      const ahead = smooth(1.75, 1.05, a);
+      put(from, dir(lon + (r(4) - 0.5) * 0.16, lerp(0.08, -0.4, behind) - 0.5 * r(5)), {
+        drape: ahead,
+        tail: (0.1 + 0.03 * ahead + 0.045 * behind + (low ? 0.052 : 0.075) * r(6)) * look.long,
+        width: lerp(low ? 0.0032 : 0.002, 0.0066, r(3) ** 1.4) * wide * (low ? 1.1 : 1),
+        lift: 0.006,
+        // Fullest over the crown, where it is lifted by what is under it.
+        full: 0.014 + 0.011 * r(8) * (1 - 0.3 * ahead) - 0.003 * ahead - (low ? 0.003 : 0),
+        shade: low ? 0.36 + 0.2 * r(9) : 0.28 + 0.42 * r(9),
+        flick: lerp(-0.3, 0.8, r(10)),
+        wave: (0.013 + 0.011 * r(11)) * Math.min(1.3, look.long),
+        phase: wave(lon) + 1.1 * (r(7) - 0.5),
+        pale: low ? 0.2 : 0.3,
+        held: 0.86,
+      });
     }
     // The edge beside the face is no sheet: single locks of it fall forward of the rest, a few of them over the cheek.
     for (let i = 0; i < (low ? 18 : 130 * many); i++) {
@@ -883,7 +972,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
   const low = quality === 'low';
   if (skull) {
     const short = (look.style ?? (look.long < CROPPED ? 'short' : 'loose')) === 'short' || look.style === 'mop';
-    const locks = new Locks(look, low || short ? 6 : 12, new Scalp(skull));
+    const locks = new Locks(look, low || short ? 6 : 12, new Scalp(skull), low && !short ? 0.84 : 0.72);
     wearHair(locks, quality, look);
     if (look.beard > 0 || look.moustache) growBeard(locks, look.beard, low, skull);
     // Of a long lock only the first centimetre is where it comes out of the skin.
@@ -1111,7 +1200,13 @@ vec3 sway(vec3 p, inout vec3 n, inout vec3 along) {
   #else
   q = clear(q, vec3(0.0, 1.594, -0.006), vec3(0.103, 0.119, 0.113));
   #endif
+  #ifdef REAL
+  // The locks lie over the body of the hair, and that lies over the edge of the collar.
+  float over = aLock.z < 2.0 ? 0.021 : 0.014;
+  return clear(q, vec3(0.0, 1.35, -0.045), vec3(REACH, 0.121, 0.15) + over);
+  #else
   return clear(q, vec3(0.0, 1.35, -0.045), vec3(REACH, 0.115, 0.15));
+  #endif
 }`;
 
 const STRANDS = /* glsl */ `
@@ -1213,6 +1308,15 @@ reflectedLight.indirectDiffuse *= 1.0 + 1.3 * pow(hairRim, 4.0);
 #endif
 #if defined( PLAIN ) && NUM_DIR_LIGHTS > 0
 reflectedLight.indirectDiffuse += directionalLights[0].color * material.diffuseColor * RECIPROCAL_PI * 0.12;
+#ifndef CUT
+{
+  // The band of light across it, as below, for next to nothing.
+  float th = dot(normalize(vAlong + normal * (hairStrand - 0.5) * 0.5), normalize(directionalLights[0].direction + geometryViewDir));
+  float band = max(0.0, 1.0 - th * th);
+  band *= band; band *= band; band *= band;
+  reflectedLight.directSpecular += reflectedLight.directDiffuse * band * (0.12 + 0.8 * hairStrand);
+}
+#endif
 #endif
 #if !defined( PLAIN ) && NUM_DIR_LIGHTS > 0
 {

@@ -57,6 +57,7 @@ export function* sheepAtWindow({ ctx, game, ui, world, life }: Deps, lines: Stor
   yield* stage.fade(0, 0.8);
   yield 0.9;
   for (const l of lines) {
+    if (l.hear) ctx.events.emit('saga:beat', { of: l.hear });
     ui.say([l]);
     yield () => !ui.speaking;
     yield 0.5;

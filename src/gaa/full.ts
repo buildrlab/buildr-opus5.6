@@ -5,6 +5,7 @@
  * Her side always plays towards +z, which is up the screen. Bodies are 0 her, 1 and 2 her team-mates, 3 Gráinne in
  * goal, 4 to 6 the visitors and 7 their goalkeeper, who is Gráinne's father.
  */
+import { even } from '../game/form';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp } from '../core/math';
@@ -170,6 +171,9 @@ export class FullMatch {
   private charge = false;
   private pressT = -1;
   private wasHeld = true;
+  /** Seconds that her other button has been down. A tap of it is a solo, but somebody holding it means to shoot. */
+  private other = 0;
+  private byOther = false;
   private want = { x: 0, y: 5 };
   private lean = { x: 0, y: 0 };
   readonly push = { x: 0, y: 0 };
@@ -830,9 +834,14 @@ export class FullMatch {
       const out = this.out(her);
       if (press && !busy) this.pressT = 0;
       if (this.pressT >= 0 && input.useHeld) this.pressT += dt;
+      this.other = input.jumpHeld ? this.other + dt : 0;
       if (this.pressT > 0.2 && !this.charge && !busy) {
         if (out < RANGE + 4) this.windUp();
         else this.tip = 'Too far out to shoot. Tap to pass, or run on';
+      }
+      if (this.other > 0.25 && !this.charge && !busy && out < RANGE + 4) {
+        this.windUp();
+        this.byOther = true;
       }
       if (this.charge) {
         this.power = Math.min(1, this.power + dt / FILL);
@@ -845,7 +854,7 @@ export class FullMatch {
         this.want.y = clamp(this.want.y + input.look.y * 9 + (my - lean.y) * 5 * dt, 0.4, 8.5);
         her.yaw = dampAngle(her.yaw, Math.atan2(this.want.x - her.x, host.line - her.z), 10, dt);
         pace = 1.8;
-        if (release) {
+        if (this.byOther ? !input.jumpHeld : release) {
           her.move = 'punt';
           her.t = -LEAD.punt;
           her.goalX = this.want.x + this.waver();
@@ -932,6 +941,7 @@ export class FullMatch {
   private windUp(): void {
     const { her, want } = this;
     this.charge = true;
+    this.byOther = false;
     this.power = this.over = 0;
     this.lean.x = this.push.x;
     this.lean.y = this.push.y;
@@ -994,6 +1004,11 @@ export class FullMatch {
   private get grit(): number {
     const ahead = (this.total(0) - this.total(1)) / 7;
     return clamp([-0.5, -0.1, 0.45, 1.1][this.level] + ahead, [-1.1, -0.7, -0.3, 0.2][this.level], [0.6, 1, 1.4, 1.9][this.level]);
+  }
+
+  /** 0..1, for one of her first matches when it is getting away from her: their shots stray, her own two win more ball, and she is not robbed so often. */
+  private get kindly(): number {
+    return this.level < 2 && !even.on ? clamp((this.total(1) - this.total(0) - this.level) / 3) * (1 - 0.4 * this.level) : 0;
   }
 
   private challenge(b: Player): void {
@@ -1182,7 +1197,7 @@ export class FullMatch {
     if (b.solo >= 0 || b.think > 0) return;
     b.think = 0.3 + rng() * 0.2;
     if (out < 31 && Math.abs(b.x) < 6 + out * 0.6) {
-      const keen = out < 13 ? 0.95 : out < 23 ? 0.6 : 0.2;
+      const keen = (out < 13 ? 0.95 : out < 23 ? 0.6 : 0.2) + (b.team ? 0 : 0.4 * this.kindly);
       if (near > (out < 13 ? 0.9 : 1.3) && rng() < keen) {
         this.shoot(b, out);
         return;
@@ -1198,7 +1213,11 @@ export class FullMatch {
       if (far < 4 || far > 34) continue;
       // They like to give it to her.
       const s =
-        Math.min(6, this.nearest(m, other)) - this.blocked(b, m) * 4 + (m === this.her ? 1.8 : 0) + (m.z - b.z) * d * 0.09 - far * 0.03;
+        Math.min(6, this.nearest(m, other)) -
+        this.blocked(b, m) * 4 +
+        (m === this.her ? 1.8 * (1 - this.kindly) : 0) +
+        (m.z - b.z) * d * 0.09 -
+        far * 0.03;
       if (s > top) {
         top = s;
         best = m;
@@ -1213,7 +1232,8 @@ export class FullMatch {
     b.t = -LEAD.punt;
     b.solo = -1;
     const goal = out < 14 && rng() < 0.55;
-    const off = (rng() + rng() - 1) * (goal ? 2.2 : 0.9 + out * 0.13) * (b.team ? 1 - 0.32 * this.grit : 1.1);
+    const off =
+      (rng() + rng() - 1) * (goal ? 2.2 : 0.9 + out * 0.13) * (b.team ? 1 - 0.32 * this.grit + 1.6 * this.kindly : 1.1 - 0.3 * this.kindly);
     b.goalX = off + (goal ? (rng() < 0.5 ? -1.7 : 1.7) : 0);
     b.goalY = goal ? 0.4 + rng() * 1.4 : 4 + rng() * 3;
     b.power = clamp((14.5 + out * 0.42 - 13) / 15);
@@ -1289,11 +1309,17 @@ export class FullMatch {
     b.yaw = Math.atan2(holder.x - b.x, holder.z - b.z);
     if (holder === this.her && this.aiming) {
       b.move = 'block';
-      if (Math.abs(own - b.z) < Math.abs(own - holder.z) - 0.3 && host.rng() < 0.3 + 0.28 * this.grit) this.spill(b, 'Blocked down');
+      if (Math.abs(own - b.z) < Math.abs(own - holder.z) - 0.3 && host.rng() < (0.3 + 0.28 * this.grit) * (1 - 0.7 * this.kindly))
+        this.spill(b, 'Blocked down');
       return;
     }
     b.move = 'tackle';
-    if (host.rng() < (holder.solo >= 0 ? 0.42 : 0.12) * (b.team ? 1 + 0.6 * this.grit : 1.15))
+    if (
+      host.rng() <
+      (holder.solo >= 0 ? 0.42 : 0.12) *
+        (b.team ? 1 + 0.6 * this.grit : 1.15 + 1.4 * this.kindly) *
+        (holder === this.her ? 1 - 0.6 * this.kindly : 1)
+    )
       this.spill(b, holder === this.her ? 'Dispossessed' : '');
   }
 

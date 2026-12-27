@@ -87,6 +87,10 @@ interface Usable {
   near?: () => void;
   /** Also there on the mainland. */
   abroad?: boolean;
+  /** Somebody she does it with, who belongs in the picture more than the thing does. */
+  beside?: () => THREE.Vector3 | undefined;
+  /** One of the games. */
+  pastime?: boolean;
 }
 
 const v1 = new THREE.Vector3();
@@ -1339,7 +1343,7 @@ export class Game {
     const { sport, position, radius } = pastime;
     this.pastimes.push(pastime);
     this.usables.push({
-      position, radius, rank: pastime.rank ?? 3, abroad: pastime.abroad,
+      position, radius, rank: pastime.rank ?? 3, abroad: pastime.abroad, pastime: true,
       label: () => (this.state.player.grounded && (pastime.mounted || !this.state.player.riding) ? sport.prompt(this.state.player.position) : null),
       act: () => sport.use(),
     });
@@ -3329,8 +3333,8 @@ export class Game {
         if (this.abroad && !u.abroad) continue;
         // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.
         if (this.state.grave && u.rank > -1 && u.rank !== 6 && u.rank !== 9) continue;
-        // A game beside whoever she has come to see, or on the way there, would only be taken up by mistake.
-        if (u.rank === 3 && (there || this.autoWalk.on)) continue;
+        // A game beside whoever she has come to see, or on the way there, or as a day opens, would only be taken up by mistake.
+        if ((u.rank === 3 || (u.pastime && !(goal && Math.hypot(goal.x - u.position.x, goal.z - u.position.z) < 0.5))) && (there || this.autoWalk.on || (this.inWeek && !this.task))) continue;
         u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         // Two people side by side: the one she has come to see, and not the one she has just spoken to.
@@ -3368,15 +3372,25 @@ export class Game {
   private standAside(who: Usable): void {
     const { camera } = this;
     const p = this.state.player;
-    const x = who.position.x - p.position.x;
-    const z = who.position.z - p.position.z;
+    const at = who.beside?.() ?? who.position;
+    const x = at.x - p.position.x;
+    const z = at.z - p.position.z;
     if (camera.turning || camera.quiet < 0.8 || Math.hypot(p.velocity.x, p.velocity.z) > 0.4 || Math.hypot(x, z) < 0.8) return;
     const to = Math.atan2(x, z);
     const from = (yaw: number) => Math.atan2(Math.sin(yaw - camera.yaw), Math.cos(yaw - camera.yaw));
     const off = from(to);
     const { fov, aspect, position } = this.ctx.camera;
     const edge = Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 0.8;
-    const seen = Math.abs(from(Math.atan2(who.position.x - position.x, who.position.z - position.z))) < edge;
+    // A house close behind her, and the view would climb over it to look down on them both: round to a side with room for it.
+    if (camera.room(camera.yaw) < 2.6) {
+      const near = off > 0 ? -1 : 1;
+      const way = [0.34, 0.6, 0.85, 1.1].flatMap((a) => [near * a, -near * a]).find((a) => camera.room(to + a) > 3.2);
+      if (way !== undefined) {
+        this.shown = who;
+        return camera.turnTo(to + way);
+      }
+    }
+    const seen = Math.abs(from(Math.atan2(at.x - position.x, at.z - position.z))) < edge;
     if (Math.abs(off) < 0.2 || (!seen && this.shown !== who)) camera.turnTo(to + (off > 0 ? -0.34 : 0.34));
     this.shown = who;
   }

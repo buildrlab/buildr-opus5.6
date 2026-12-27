@@ -420,7 +420,11 @@ export class Chase {
   /** Lost, or stood there too long: after a while the night moves on by itself, so that it ends for everybody. */
   private dawdle(dt: number): void {
     const { gain } = this;
-    if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, 0];
+    // Twelve metres on buys twelve seconds: anybody walking keeps well ahead of that, somebody going in circles doesn't.
+    // A careful run is over inside five minutes. From there on it moves her along every so often whatever she does.
+    const late = this.time > 300;
+    if (late) gain.most = Math.min(gain.most, 20);
+    if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, Math.max(0, gain.t - (late ? 0 : 12))];
     else if (!this.hunt!.chased) gain.t += dt;
     if (gain.t < gain.most) return;
     this.dip = 0;
@@ -815,44 +819,44 @@ export class Chase {
             ? 'Run for the long grass, out of their light, and get down in it.'
             : this.blocked && there && beat !== 'door'
               ? 'There is a guard beside you. Not in at the door till he goes.'
-            : beat
-              ? {
-                  line: hunt.hidden
-                    ? 'Stay where you are till they are past.'
-                    : 'Three of them in a line! Into the long grass, or round the end.',
-                  track: hunt.hidden ? 'Let him go by.' : 'He has found your boot marks. Run, or hide off the road!',
-                  behind: 'One of them is behind you. Go on, the way the arrow points.',
-                  grass: hunt.hidden
-                    ? 'He is coming down the road. Stay where you are.'
-                    : least < 2.6
-                      ? `Press ${k.hide} and get down in the grass.`
-                      : 'A light is coming down the road. Into the long grass!',
-                  still: hunt.hidden ? 'Do not move.' : `He is on top of you. ${k.hide} Get down!`,
-                  go: 'Now. Up, and go on.',
-                  sheep: 'The sheep has given you away. Get out of his light!',
-                  slip: 'They are all watching the sheep. Go now!',
-                  call: `Bosun is after a hare! ${k.whistle} Whistle him in.`,
-                  called: 'Good dog. Get away from here before they come.',
-                  door:
-                    this.dog.rest <= 0
-                      ? `One at the door. ${k.whistle} Whistle, or wait in the dark till he goes.`
-                      : 'One at the door. Wait in the dark till he goes.',
-                }[beat]
-              : dog.t >= 0
-                ? dog.t > 2.4
-                  ? dog.drew
-                    ? 'They are going to see what he is barking at. Go now.'
-                    : 'Nobody was near enough to hear him.'
-                  : 'Bosun is off to make a noise.'
-                : this.still.wondering && !(hunt.hidden && near < 20)
-                  ? 'Go the way the arrow points. Stay out of the lights.'
-                  : hunt.hidden && near < 16
-                    ? `Stay down till he goes by. Then ${k.hide} to get up.`
-                    : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
-                      ? `${k.whistle} Whistle, and Bosun will draw them off.`
-                      : this.knows.hide === 0 && grass && least < 18
-                        ? `Press ${k.hide} in the long grass to hide.`
-                        : '',
+              : beat
+                ? {
+                    line: hunt.hidden
+                      ? 'Stay where you are till they are past.'
+                      : 'Three of them in a line! Into the long grass, or round the end.',
+                    track: hunt.hidden ? 'Let him go by.' : 'He has found your boot marks. Run, or hide off the road!',
+                    behind: 'One of them is behind you. Go on, the way the arrow points.',
+                    grass: hunt.hidden
+                      ? 'He is coming down the road. Stay where you are.'
+                      : least < 2.6
+                        ? `Press ${k.hide} and get down in the grass.`
+                        : 'A light is coming down the road. Into the long grass!',
+                    still: hunt.hidden ? 'Do not move.' : `He is on top of you. ${k.hide} Get down!`,
+                    go: 'Now. Up, and go on.',
+                    sheep: 'The sheep has given you away. Get out of his light!',
+                    slip: 'They are all watching the sheep. Go now!',
+                    call: `Bosun is after a hare! ${k.whistle} Whistle him in.`,
+                    called: 'Good dog. Get away from here before they come.',
+                    door:
+                      this.dog.rest <= 0
+                        ? `One at the door. ${k.whistle} Whistle, or wait in the dark till he goes.`
+                        : 'One at the door. Wait in the dark till he goes.',
+                  }[beat]
+                : dog.t >= 0
+                  ? dog.t > 2.4
+                    ? dog.drew
+                      ? 'They are going to see what he is barking at. Go now.'
+                      : 'Nobody was near enough to hear him.'
+                    : 'Bosun is off to make a noise.'
+                  : this.still.wondering && !(hunt.hidden && near < 20)
+                    ? 'Go the way the arrow points. Stay out of the lights.'
+                    : hunt.hidden && near < 16
+                      ? `Stay down till he goes by. Then ${k.hide} to get up.`
+                      : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
+                        ? `${k.whistle} Whistle, and Bosun will draw them off.`
+                        : this.knows.hide === 0 && grass && least < 18
+                          ? `Press ${k.hide} in the long grass to hide.`
+                          : '',
     );
   }
 }

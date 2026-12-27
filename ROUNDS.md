@@ -934,3 +934,32 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 928 | On some islands, Monday night's shot of the man on your roof was mostly a stone wall | The camera rises until it sees over the wall: you at the door, the ladder, and him above you with the lantern |
 | 929 | On some islands, grass grew up through the stone floor of the cell | Nothing grows in there |
 | 930 | Beside Manus's body and in the cell, she wiped her brow, played with her hair and stretched like on any other day | On the days somebody has died she only looks about, or holds on to her strap or her scarf |
+| 931 | On an upright phone you held the canvas for Sorcha without Sorcha in the picture: she was off to the left | The view comes round to whoever she is working with, so Sorcha is there across the boat |
+| 932 | On phones her hair was a bundle of separate ropes, with dark gaps between them and blunt ends | One head of wavy hair, the same red all through, with uneven tapering ends that lie over her collar |
+| 933 | On Friday night the cliff over the lough was as blue as a poster | Moonlight takes the colour out of it, so it is dark rock at night, and the fire is the only warm thing |
+| 934 | By the fire on Friday, Nóra's stool stood up through the driftwood log, and was left perched on top of it when she went | Whoever is at the log sits on the log |
+| 935 | She put her hand to her brow almost every time she stopped, even at night | Only when she is out of breath, or now and then under a bright sky |
+| 936 | On a large monitor the goal and spoken lines were small print, and on a very wide one they sat in the far corners | Signs grow with the screen, and come in from the corners of a wide one |
+| 937 | A small child pressing everything threw themselves out of a game within a minute | The way out asks first: "Really leave?" |
+| 938 | A quick tap after Again could land on the Leave button as it faded, and end the game | A fading card can't be pressed |
+| 939 | A slow beginner lost at handball 0-7 | They win 7-4 with a little help, and meet somebody new after a win |
+| 940 | A slow beginner's tweed came out at 33 of 100, and every cloth had the same pattern | 99 for the same hands, and a new pattern with each cloth |
+| 941 | Pressing everything, no sheep were ever penned, and a slow second go scored 18 | Bosun takes over and all five go in, and the slow second go scores 95 |
+| 942 | Pressing everything on the drum started the tune again for ever | It gets to the end of the tune |
+| 943 | Somebody lost in the night chase could be at it for eleven minutes | Six or seven at most, and no easier for anybody careful |
+| 944 | Every go at the Poc Fada was the same | A new wind each time, and Packie has something to say about your last one |
+| 945 | In the match, a beginner well behind stayed behind, and Space near the goal did nothing | A little help on the first level, and holding Space near the goal shoots |
+| 946 | On Monday, Colm on the beach only told a story | He says the very words of the postcard that brought you home. Catch him at it, and he owns up on Saturday |
+| 947 | Nóra counted chimneys | She tells you a lie about the lamp in your window |
+| 948 | At the bench there was only the view | You hear an engine that misses a beat, and there is no boat to be seen |
+| 949 | The walk to the well on Tuesday met a sheep and nothing else | The same engine, and it stops behind the point. On Thursday it is on Ingrid's tape |
+| 950 | Holding the canvas on Wednesday had no weight | Tadhg says he saw you on the hill, and what you answer is read back to you by the sergeant |
+| 951 | Nobody on the island had a cross word for Manus before he died | Ingrid is overheard on Wednesday, saying she'd kill him over a nest |
+| 952 | You read Manus's last note in silence | A bird outside stops as you read it, and Thursday opens on that quiet |
+| 953 | On Friday Packie had nothing to say about Thursday | He brings up what you said to Manus |
+| 954 | What you told Delia about the plate was forgotten | It comes back on Sunday |
+| 955 | So was what you wrote on Tadhg's form | It comes back when his bed is empty |
+| 956 | Sorcha forgot the advice you gave her | On Sunday she remembers it |
+| 957 | A tap as Friday night opened could start a game of road bowling and hold up the story | No game starts until the day has told you what to do |
+| 958 | On an upright phone a wall hid half of the roof scene, and all of you but your head | The view rises till you, Bosun, the ladder and whoever is on the roof are all in it |
+| 959 | On an upright phone, stopping beside Delia's house on Tuesday tipped the view over the thatch to look straight down on two heads | When there is a house close behind, the view swings round to a side with room, and you see the village |

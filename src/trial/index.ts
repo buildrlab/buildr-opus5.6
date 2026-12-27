@@ -3,7 +3,7 @@ import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
-import { even } from '../game/form';
+import { even, Form } from '../game/form';
 import { ASKS, upTo, worthOf } from '../game/shells';
 import type { Borrowed, Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { GATES, HOLD, PEN, pen, penGate } from './course';
@@ -45,6 +45,10 @@ const WHY: Record<Part, string> = {
 };
 /** Seconds without an order before the next one is pointed out to somebody who knows the job. */
 const STUCK = 7;
+/** Against the last time she penned them. */
+const BETTER = ['Better than the last time. Bosun is pretending he never noticed.', 'Tidier than the last one. I hope somebody was looking.'];
+const SAME = ['The same five sheep, and they had thought about it since.', 'As good as the last one. We could do this for a living.'];
+const WORSE = ['They had more in them that time. The last lot were half asleep.', 'In at the end, by the scenic road.'];
 /** Seconds between the end and the card. */
 const PAUSE = 2.2;
 
@@ -95,6 +99,8 @@ class Trials implements Sport {
   private still = new Still();
   private owed = new Kind('skerrylight:trial');
   private told = false;
+  private asking = false;
+  private wondered = 0;
   private ending: Ending | null = null;
 
   constructor(
@@ -129,10 +135,12 @@ class Trials implements Sport {
     this.reset();
   }
 
-  /** Quiet sheep until she has penned some, and wilder ones for a champion. */
+  /** Up a step for each good run since her first, and down one for a bad one. */
+  private form = new Form('skerrylight:trial:form');
+  /** Quiet sheep until she has penned some, and then a little wilder each time. */
   private get nerve(): number {
     const was = best();
-    return even.on ? 1 : was < ASKS.trial.at[1] ? 0.35 - 0.09 * this.owed.help : was < ASKS.trial.at[2] ? 0.8 : 1.6;
+    return even.on ? 1 : was < ASKS.trial.at[1] ? 0.35 - 0.09 * this.owed.help : 0.8 + this.form.level;
   }
 
   private reset(): void {
@@ -141,7 +149,10 @@ class Trials implements Sport {
     this.flock = new Flock(this.rng, this.nerve);
     this.idle = 0;
     this.still.reset();
-    this.told = false;
+    this.told = this.asking = false;
+    this.wondered = 0;
+    this.fuss = 0;
+    this.own = this.wild = false;
     this.ending = null;
     this.work = new Work();
     this.judge = new Judge();
@@ -226,6 +237,7 @@ class Trials implements Sport {
     this.wonder(dt, input);
     this.flanks();
     if (this.phase === 'ready' || this.phase === 'run') this.obey(ask);
+    this.babble(dt);
 
     if (this.phase === 'run') this.running(dt);
     if (this.phase === 'shut') this.shutting();
@@ -261,7 +273,17 @@ class Trials implements Sport {
     const { phase, work, judge } = this;
     if (phase === 'ready') return this.right;
     if (phase !== 'run' || work.casting) return null;
-    if ((even.on || best() >= ASKS.trial.at[1]) && this.idle < STUCK) return null;
+    // Two good runs, and she knows it. Lost for what to do twice in the one run, and she does not, and it stays.
+    if (this.idle >= STUCK && !this.asking) {
+      this.asking = true;
+      this.wondered++;
+    } else if (this.idle < STUCK) this.asking = false;
+    if ((even.on || (best() >= ASKS.trial.at[1] && this.form.level > 0)) && !this.asking && (even.on || this.wondered < 2)) return null;
+    return this.wise();
+  }
+  /** What Bosun would do himself, if it were left to him. */
+  private wise(): Order | null {
+    const { work, judge } = this;
     const { part } = judge;
     const g = part === 'pen' ? PEN : part === 'drive' ? GATES[1] : GATES[0];
     // A little past the opening, so that they are lined up with it before they get there.
@@ -276,11 +298,36 @@ class Trials implements Sport {
     const o: Order | null =
       ask === 'left' ? this.left : ask === 'right' ? this.right : ask === 'up' ? 'walk up' : ask === 'down' ? 'lie down' : null;
     if (!o) return;
+    this.fuss += 1;
+    if (this.own) return;
     // Straight at them from the post is no way to begin.
     if (this.phase === 'ready' && o === 'walk up') this.hud.say('Round them first', false, 1.4);
     // The big button is for stopping him, but there is only one thing to start with, and it is lit.
     else this.order(this.phase === 'ready' && o === 'lie down' ? this.right : o);
     this.idle = 0;
+  }
+
+  /** Orders as fast as a child can hit the buttons are no orders at all. He goes by his own sense until it stops. */
+  private fuss = 0;
+  private own = false;
+  private ownFor = 0;
+  private wild = false;
+  private babble(dt: number): void {
+    this.fuss *= Math.exp(-dt / 1.4);
+    if (even.on || this.phase !== 'run') return void (this.own = false);
+    const was = this.own;
+    this.own = this.fuss > (was ? 1 : 3);
+    if (!this.own) return;
+    if (!was) {
+      this.ownFor = 0;
+      if (!this.wild) this.hud.say('One at a time! Bosun is going by himself', false, 2);
+      this.wild = true;
+    }
+    this.idle = 0;
+    if ((this.ownFor -= dt) > 0 || this.work.casting) return;
+    this.ownFor = 0.6;
+    const o = this.wise();
+    if (o && o !== this.work.order) this.work.give(o, this.judge.part === 'outrun');
   }
 
   /** Left and right are as she sees them, so which order each one is depends on where he stands. */
@@ -345,9 +392,18 @@ class Trials implements Sport {
     }
   }
 
+  private last: number | null = null;
+  private lines = 0;
   private speak(k: 'penned' | 'late'): void {
     const { say, words } = this.deps;
-    if (say && words) say(words[k]);
+    if (!say || !words) return;
+    const { total } = this.judge;
+    const { last } = this;
+    this.last = total;
+    // The first time is the story's. After that she has the last one to go by.
+    if (k === 'late' || last === null) return say(words[k]);
+    const text = total > last + 1 ? BETTER[this.lines++ % BETTER.length]! : total < last - 5 ? WORSE[this.lines++ % WORSE.length]! : SAME[this.lines++ % SAME.length]!;
+    say([{ text, hold: 2 + text.length * 0.045 }]);
   }
 
   /** There was a run, and not only somebody standing there. */
@@ -387,23 +443,26 @@ class Trials implements Sport {
     this.since = 0;
     const { judge } = this;
     const was = best();
-    const record = keepBest(judge.total);
-    const total = upTo('trial', judge.total, was >= ASKS.trial.at[1]);
+    // What Bosun did by himself is a grand day out, but it is not her best.
+    const points = this.wild ? Math.min(judge.total, ASKS.trial.at[1] - 1) : judge.total;
+    const record = keepBest(points);
+    const total = upTo('trial', points, was >= ASKS.trial.at[1] && !this.wild);
     // Pattern Day adds these up.
     this.ctx.events.emit('sport:result', { id: 'trial', score: total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
     this.hud.tip('');
     const penned = judge.part === 'time';
-    this.owed.went(judge.total >= ASKS.trial.at[1] ? 'well' : penned ? 'so-so' : 'badly');
+    if (was >= ASKS.trial.at[1] && !this.wild) this.form.raced(judge.total >= ASKS.trial.at[1] ? 1 : 2, judge.total >= 40 ? 3 : 2);
+    this.owed.went(points >= ASKS.trial.at[1] ? 'well' : penned ? 'so-so' : 'badly');
     // The worst of what she got through, or the part she was at when the clock ran out.
     const lost = (p: Part) => FULL[p] - judge.points[p];
     const worst = penned ? PARTS.reduce((a, b) => (lost(b) > lost(a) ? b : a)) : judge.part;
     const { shells, next } = worthOf('trial', total);
     this.ending = {
       title: penned ? 'All five in the pen' : `Out of time, with ${this.flock.penned || 'none'} in the pen`,
-      result: `${judge.total} points`,
+      result: `${points} points`,
       shells,
-      best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}${total < judge.total ? ', with livelier sheep' : ''}` : ''}`,
-      hint: !penned && judge.total <= 10 ? 'Press only the button that is lit, and give him time to do it before the next.' : lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
+      best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}${total < points ? ', with livelier sheep' : ''}` : ''}`,
+      hint: (!penned && judge.total < 30) || this.wild ? 'Press only the button that is lit, and give him time to do it before the next.' : lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
       again: 'Run it again',
     };
   }
