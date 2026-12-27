@@ -11149,18 +11149,12 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   const float tallest = 1.5;
   #endif
   H *= mix(1.0, tallest / max(0.5, lush), reed); bend *= 1.0 - 0.65 * reed; // stiff and upright
-  float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; 
-  #ifdef SK_SPRIG
-  { float own1 = fract(position.z * 19.7 + aSeed.w * 11.0); H *= 1.0 + bent * (0.62 * own1 * own1 - 0.12); bend += bent * (vec2(fract(own1 * 7.1), fract(own1 * 13.3)) - 0.5) * 2.1; } // no two of a height, and each hung over its own way: few and upright they stood like canes
-  #else
-  H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed
-  #endif`:``}
+  float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed`:``}
   { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${e===0?`mix(0.33, 1.25, rush)`:`0.55`}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
   { // Manus's field: trodden along the foot of the wall at its head, bare where the stone lay, and up to her waist in the corner he left
     vec2 fq = skFar(root); if (abs(fq.x) < 11.2 && abs(fq.y) < 8.7) { float corner = min(fq.x - 4.6, fq.y - 0.8);
       H *= mix(mix(0.62, 0.30, smoothstep(-3.2, -6.4, fq.y)), ${e===0?`2.3`:`1.5`}, smoothstep(-0.1, 0.5, corner));
-      if (uFar[1].x < -0.5) H *= smoothstep(0.92, 1.45, length((fq - vec2(-20.0 - uFar[1].x, -6.1)) / vec2(0.62, 1.22))); // his grave: see friel.ts
       if (uFar[1].x > 0.5) H *= smoothstep(0.24, 0.40, length(fq - vec2(-4.75, -6.2))) * smoothstep(0.0, 0.35, max(abs(fq.x + 1.0) - 0.95, abs(fq.y + 7.72) - 0.36)); }
   }
   H *= keep${e===0?` * mix(1.0, 0.045 / uHeight, mown)`:``};
@@ -11180,8 +11174,7 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${e===0?` * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig) * mix(1.0, 0.62, reed) * mix(1.0, t > 0.6 ? 1.25 : 0.42, bent)`:``};
   ${e===0?`
   #ifdef SK_SPRIG
-  W *= 1.0 - 0.52 * close1; W *= mix(1.0, 0.52, max(reed, rush) * smoothstep(16.0, 5.0, camD)); // a rush is a wire: from near by these were strips of paper
-  W *= mix(1.0, t > 0.6 ? 0.80 : 1.15, bent);
+  W *= 1.0 - 0.52 * close1;
   #endif`:``}
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
@@ -11226,10 +11219,7 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   vCol = mix(vCol, vec3(0.205, 0.165, 0.080) * bright, 0.55 * rank * near1 * (1.0 - t) * step(0.4, fract(position.z * 11.0)));
   vCol = mix(vCol, mix(vec3(0.200, 0.200, 0.075), vec3(0.330, 0.235, 0.165), smoothstep(0.55, 0.75, t)), bent);
   vCol = mix(vCol, mix(vec3(0.040, 0.066, 0.026), vec3(0.120, 0.150, 0.056), t) * (0.8 + 0.5 * hue), reed * 0.85);
-  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw * (1.0 - 0.8 * max(reed, rush)));
-  #ifdef SK_SPRIG
-  vCol *= mix(1.0, 0.30 + 0.62 * t, max(reed, rush) * near1); // deep in the clump no light comes
-  #endif
+  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);
   { vec3 bell = mix(vec3(0.400, 0.175, 0.262), vec3(0.300, 0.175, 0.262), fract(aSeed.z * 5.3 + position.z));
     vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.30, 0.95, t + (fract(position.z * 29.0 + aSeed.z * 7.0) - 0.5) * 0.4)) * (0.72 + 0.42 * fineN), sprig); }`:e===1?`
   vec3 bell = mix(vec3(0.350, 0.155, 0.240), vec3(0.420, 0.250, 0.345), aSeed.z);
