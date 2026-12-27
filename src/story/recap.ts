@@ -27,6 +27,7 @@ const SO_FAR: { day: string; past?: string; text: string }[] = [
   { day: 'gale', past: 'Ask Delia about the three', text: 'There is a gale, and Colm, Packie and Ingrid are out in it.' },
   { day: 'gale', past: 'Row out', text: 'You rowed out into the gale, and everybody is home. Colm has a letter that is sixty years late.' },
   { day: 'bignight', text: 'Everybody came home from the gale. The county man is at the pier, and tonight every house gives its answer.' },
+  { day: 'bignight', past: 'Go over to Nóra', text: 'Every house would stay, and Nóra was the last to say so. It is Sunday, and there is no lamp in your window yet.' },
 ];
 
 const goalOf = (step: Chapter['steps'][number] | undefined): string | undefined => step && 'goal' in step ? step.goal : undefined;

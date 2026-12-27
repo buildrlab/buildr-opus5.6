@@ -950,6 +950,18 @@ export class Music {
     const now = this.mixer.ac.currentTime;
     // The wind has the pier to itself, but for a box of matches.
     if (of === 'strike' || of === 'lit') this.quieten(1.4, 40);
+    // Sunday, from out on the water. The end of what one hand could half remember a week ago, with somebody else playing it now, and Una's four notes over it, very small.
+    if (of === 'offshore' && this.week === 7) {
+      this.hush(30);
+      this.sceneUntil = now + 14;
+      this.cue([
+        ['cello', 43, 0.2, 0.5, 4.2], ['fiddle', 71, 0.3, 0.44, 1.3], ['fiddle', 74, 1.5, 0.5, 1.4], ['fiddle', 76, 2.8, 0.52, 0.7], ['fiddle', 78, 3.4, 0.56, 1.8],
+        ['cello', 45, 4.2, 0.48, 2.6], ['harp', 69, 4.3, 0.42, 3], ['fiddle', 76, 5, 0.48, 0.8], ['fiddle', 73, 5.7, 0.42, 0.9], ['fiddle', 74, 6.6, 0.52, 5.5],
+        ['cello', 38, 6.6, 0.6, 7], ['harp', 62, 6.7, 0.5, 4], ['harp', 66, 6.95, 0.44, 4], ['harp', 69, 7.2, 0.42, 4], ['piano', 50, 6.6, 0.5, 6], ['glass', 86, 8.6, 0.36, 4],
+      ]);
+      whistleNotes(this.tune).forEach((midi, i) => this.ring({ at: 0, part: 'tin', midi, length: i === 3 ? 2.2 : 0.55, force: 0.42 }, now + 8 + 0.6 * i));
+      return;
+    }
     if (of === 'offshore') this.cue([['cello', 38, 0.3, 0.6, 7], ['cello', 45, 0.6, 0.44, 7], ['harp', 69, 0.8, 0.6, 3], ['harp', 74, 1.7, 0.6, 3], ['glass', 86, 2.6, 0.5, 4]]);
     if (of === 'horse') { this.quieten(1.2, 40); this.cue([['cello', 38, 0.2, 0.5, 6.5], ['cello', 39, 2.4, 0.34, 5]]); }
     if (of === 'hand') { this.quieten(0.6, 40); this.cue([['harp', 62, 0.3, 0.4, 3], ['harp', 63, 1.9, 0.36, 3], ['cello', 38, 0.2, 0.4, 6.5]]); }
@@ -1654,6 +1666,8 @@ export class Music {
     this.lit = PARTS.length;
     this.fade(2.5);
     this.phase = 'last';
+    // Packie, with the whistle that Manus wanted back on Friday. One long blast, as he had it out in the tide race, and they are off.
+    if (this.island) this.mixer.play('referee', 0.2, { delay: 0.6, pan: -0.35, room: 0.45 });
     this.begin((this.island ? bigRound : lastRound)(this.rng), this.mixer.ac.currentTime + 2.2, 'last');
   }
 

@@ -454,6 +454,12 @@ export const run: Chapter = {
           felt('warm', line("I know. I'm rubbing it out.")),
           ...door,
         ],
+        crooked: [
+          line('You told me one or two things in that cell that were not so.'),
+          you('I was frightened.'),
+          felt('warm', line("I know. I'm rubbing them out.")),
+          ...door,
+        ],
       }, door),
       last: say(
         "I saw him at the strand with his boot, but not his face. You can't send a boot to jail.",
@@ -465,7 +471,7 @@ export const run: Chapter = {
     {
       do: 'talk', to: 'packie', goal: 'Go to Packie at the far field wall', near: 140,
       lines: [
-        felt('grieving', line("I was here on Wednesday night. His light was on. I didn't knock.")),
+        felt('grieving', line("I was here on Wednesday night. That's when I left my stick. His light was on, and I didn't knock.")),
         felt('grieving', line('I only wanted to tell him it was well rowed.')),
         you('What were you doing?'),
         felt('grieving', line("When stones come down on his side, I put them back. I do it in the dark, so he won't know.")),
