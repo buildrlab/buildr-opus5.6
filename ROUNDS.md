@@ -997,3 +997,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 991 | The week ended with the forms. | One thing is left to do: light Manus's Sunday lamp in your own window, and see it from the other side of the water. |
 | 992 | On Saturday they went out in a gale in their shirt sleeves. | Oilskins to the neck, sou'westers, a shawl over Delia's head, and the old orange jackets for the boat. |
 | 993 | On phones the tips of the women's hair looked like rope, and Bosun's white chest had dark specks on it. | Finer tips, and a clean chest. |
+| 994 | On parts of Slieve League she sank into the hill to her waist, and white holes opened in it. | The ground is solid all the way up. |
+| 995 | The steps on the cliff path looked like crates, and the rock beside it was smeared. | Boulders for steps, and clean rock. |
+| 996 | Long grass stood up like bamboo, and at night the rushes were strips of paper. | It grows unevenly and hangs over, and the rushes are thinner. |
+| 997 | At night the lamps in the village and at the pub lit nothing. | They light the walls and the yard. |
+| 998 | They said they had carried Manus up the hill, but there was nothing to see there. | There is a grave in the far field, with his name on a plain cross and flowers in a jam jar. |

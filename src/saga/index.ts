@@ -720,7 +720,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const case_ = this.chapters.findIndex((c) => c.id === 'field');
     const { day, step, done } = this.kept;
     const past = done || day > case_ + 1;
-    world.farField?.(past ? 'after' : day < case_ || (day === case_ && step < 1) ? 'before' : 'found');
+    world.farField?.(past ? (this.alone ? 'after' : 'buried') : day < case_ || (day === case_ && step < 1) ? 'before' : 'found');
     if (!past) for (const c of this.pages) if (['stick', 'moss', 'raddle', 'docket', 'keel'].includes(c.id)) world.taken?.(c.id as 'keel');
     const been = this.chapter === 'run' && step > this.chapters[day].steps.findIndex((s) => s.do === 'scene' && s.id === 'strand');
     world.rubbed?.(been ? 1 : 0);

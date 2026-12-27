@@ -537,7 +537,7 @@ export interface World extends Module {
   leave?(what: 'boards' | 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
   /** The far field, by stage of the case. `before`: his field as he kept it. `found`: the clues are lying in it, and the keel mark is on the strand. `after`: only the field,
    *  with both sides of the wall mended and his cap on it. Null hides what belongs to the case. */
-  farField?(stage: 'before' | 'found' | 'after' | null): void;
+  farField?(stage: 'before' | 'found' | 'after' | 'buried' | null): void;
   /** Inside the lock-up: draws the room, the lamp and the rain, and hides what is overhead. The door of the cell shut or open. */
   lockup?(inside: boolean, shut?: boolean): void;
   /** The cell door on its way: how far open, 0 to 1, and how far up off its hinges, in metres. `lockup` puts it back. */
