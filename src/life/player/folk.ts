@@ -18,6 +18,7 @@ import { Tailor, hangs, neckline, opening, type Garment, type Tag } from './ward
 import { CHILD, PLAIN, makeVisage, type FaceLook } from './visage';
 import { handShape } from './hand';
 import { drapeOf } from './drape';
+import { KNOT } from './necktie';
 import { HEAD, KEEPER_BONES, SLOPE, bonesFor } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -94,7 +95,7 @@ export class FolkPattern {
   private s: Sculpt;
   private geo: THREE.BufferGeometry;
   private tag: Uint8Array;
-  private names = new Rig([...KEEPER_BONES, ...drapeOf(KEEPER_BONES)]);
+  private names = new Rig([...KEEPER_BONES, ...drapeOf(KEEPER_BONES), KNOT]);
   private fine: boolean;
 
   constructor(quality: Quality) {
@@ -282,7 +283,9 @@ export class FolkPattern {
         for (const part of parts) for (const k of Object.keys(part.attributes)) if (!t.parts[0].attributes[k]) part.deleteAttribute(k);
         const all = mergeGeometries(parts.map((q) => evenBones(q)))!;
         for (const q of parts) q.dispose();
-        return look.hem ? this.hemmed(all, look.hem) : all;
+        const whole = look.hem ? this.hemmed(all, look.hem) : all;
+        whole.userData.tied = t.tied;
+        return whole;
       }
     }
     return look.hem ? this.hemmed(g, look.hem) : g;
@@ -482,23 +485,36 @@ const REDYE = /* glsl */ `{
  * Skirts, aprons and the tails of coats stand out and beat on the side away from the wind, and lie against the legs
  * on the other. How far below the waist each bit of them is comes in aStuff.x, below 0. On a lap it stays put.
  */
-const SKIRTS = /* glsl */ `
+const SKIRTS = (lit: boolean) => /* glsl */ `
 #ifdef USE_SKINNING
 if (aStuff.x < 0.0 && uAir.z > 0.02) {
   float down = -aStuff.x;
   vec3 w = airIn();
   float lee = smoothstep(-0.35, 0.7, dot(normalize(position.xz + vec2(1e-5)), w.xz));
-  float hangs = smoothstep(0.55, 0.92, (skinMatrix * vec4(0.0, 1.0, 0.0, 0.0)).y);
+  vec4 up = bindMatrix * vec4(0.0, 1.0, 0.0, 0.0);
+  up = boneMatX * up * skinWeight.x + boneMatY * up * skinWeight.y + boneMatZ * up * skinWeight.z + boneMatW * up * skinWeight.w;
+  float hangs = smoothstep(0.55, 0.92, (bindMatrixInverse * up).y);
   float turn = min(0.62, uAir.z * (0.05 * smoothstep(0.15, 0.4, down) + 0.34 * lee));
   turn = (turn + airBeat(down, position) * (0.02 + 0.11 * lee) * min(uAir.z, 1.3)) * hangs;
   // Near the waist, and in a jacket, it is held in: hands rest there.
   turn *= mix(0.45, 1.0, smoothstep(0.12, 0.36, down));
   transformed += (w * sin(turn) + vec3(0.0, 0.9 * (1.0 - cos(turn)), 0.0)) * down;
-  #if !defined(FLAT_SHADED) && !defined(DEPTH_PACKING)
-  vNormal = normalize(vNormal + (viewMatrix * vec4(0.0, sin(turn) * dot(objectNormal, w), 0.0, 0.0)).xyz);
-  #endif
+  ${lit ? 'vNormal = normalize(vNormal + (viewMatrix * vec4(0.0, sin(turn) * dot(objectNormal, w), 0.0, 0.0)).xyz);' : ''}
 }
 #endif`;
+
+/** The same cloth as the sun and the lamps see it, so that a shadow has the shape of what throws it. */
+function shade(): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.customProgramCacheKey = () => 'folk-shade';
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uAir = BREEZE.air;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n' + BLOWN + '\nattribute vec2 aStuff;')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>' + SKIRTS(false));
+  };
+  return m;
+}
 
 /** Wool, linen and leather in one material: knitting shows where the wearer has it. */
 export function folkMaterial(
@@ -550,7 +566,7 @@ export function folkMaterial(
           '\nattribute float aKnit; attribute vec2 aStuff; varying float vKnit; varying vec2 vStuff; varying vec3 vCut;',
       )
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vStuff = aStuff; vCut = position;')
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>' + SKIRTS);
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>' + SKIRTS(true));
     s.fragmentShader = steady(s.fragmentShader)
       .replace(
         '#include <common>',
@@ -670,6 +686,8 @@ export function neckband(temp: <T extends { dispose(): void }>(t: T) => T, look:
 
 export interface FolkMaterials {
   cloth: THREE.Material;
+  /** What throws the shadow of clothes that blow about. */
+  shade: THREE.Material;
   face: THREE.Material;
   eyes: THREE.Material;
   skin: THREE.Material;
@@ -767,6 +785,7 @@ export function folkMaterials(plain = false): FolkMaterials {
   const skin = plain ? settle : living;
   return {
     cloth: folkMaterial(undefined, undefined, plain),
+    shade: shade(),
     face: skin(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
@@ -795,14 +814,15 @@ export function makeFolk(
   keep: <T extends { dispose(): void }>(t: T) => T,
 ): Folk {
   const bones = bonesFor(look);
-  const rig = new Rig(look.hem ? [...bones, ...drapeOf(bones)] : bones);
+  const cloth = keep(pattern.cutFor(look));
+  const tied = cloth.userData.tied === true;
+  const rig = new Rig(tied ? [...bones, ...drapeOf(bones), KNOT] : look.hem ? [...bones, ...drapeOf(bones)] : bones);
   ease(rig);
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
   root.add(rig.bones[0]);
   // A child's head is large for the body; a grown one's is not.
   if (look.scale > 0.85) rig.get('head').scale.setScalar(HEAD);
-  const cloth = keep(pattern.cutFor(look));
   share(cloth, rig);
   const body = new THREE.SkinnedMesh(
     cloth,
@@ -814,6 +834,7 @@ export function makeFolk(
           }),
         ),
   );
+  if (look.hem) body.customDepthMaterial = mats.shade;
   body.frustumCulled = false;
   body.bind(rig.skeleton, new THREE.Matrix4());
   root.add(body);

@@ -553,7 +553,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     wear: [
       wear.trousers(0x2a2f33, 'serge', 0.11),
       wear.buttoned(0xc9d0d6),
-      wear.tie(0x23282b),
+      wear.tie(0x23282b, 1.12, 1.2),
       wear.coat({
         colour: 0x2b3d36,
         kind: 'serge',

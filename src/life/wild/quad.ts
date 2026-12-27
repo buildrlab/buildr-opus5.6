@@ -471,7 +471,7 @@ export class Quad {
       }
       deepest = Math.max(deepest, this.leg(F, base, rot, O));
     }
-    if (!flying) this.low = Math.max(this.low, Math.min(deepest * 0.7, 0.1 * B.scale));
+    if (!flying) this.low = Math.max(this.low, Math.min(deepest * 0.85, 0.16 * B.scale));
     this.fresh = false;
 
     // ---- neck, head, ears, tail

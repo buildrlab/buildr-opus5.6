@@ -5,6 +5,8 @@ export interface BoneDef {
   name: string;
   parent: string | null;
   at: V3;
+  /** For one that moves by itself. */
+  make?: () => THREE.Bone;
 }
 
 /** A skeleton whose bones all rest unrotated, which keeps the maths simple. */
@@ -18,7 +20,7 @@ export class Rig {
 
   constructor(defs: BoneDef[]) {
     for (const d of defs) {
-      const b = new THREE.Bone();
+      const b = d.make?.() ?? new THREE.Bone();
       b.name = d.name;
       const p = d.parent === null ? -1 : this.id(d.parent);
       const at = new THREE.Vector3(...d.at);

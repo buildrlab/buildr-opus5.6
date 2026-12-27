@@ -276,7 +276,7 @@ const straps: wear.Garment = (t) =>
 const tunic: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
   wear.buttoned(0x9fb7d2, 0.011),
-  wear.tie(0x12172a),
+  wear.tie(0x12172a, 1.12, 1.21),
   wear.coat({
     colour: NAVY,
     kind: 'serge',
@@ -310,7 +310,7 @@ const raincoat: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
   // Only the band of the shirt collar: its points would come out through the coat.
   wear.collar({ colour: 0x9fb7d2, kind: 'plain', open: 0.06, round: 0.05, tall: 0.036, fall: 0.038, point: 0.004, out: 0.007, shut: 0.02 }),
-  wear.tie(0x12172a),
+  wear.tie(0x12172a, 1.12, 1.32),
   wear.coat({
     colour: PROOF,
     kind: 'twill',

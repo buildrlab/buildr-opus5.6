@@ -918,3 +918,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 912 | After the week nothing showed that anybody had something new to say, so it was easy to miss | A new morning says so, and the button reads "Hear Nóra's news" until you have heard it |
 | 913 | On phones, grass across a field came in short thick clumps | More blades and thinner ones, for about 1% more to draw |
 | 914 | On an upright phone, a line three rows long came down over the face of whoever said it | Long lines grow upwards, and faces stay clear |
+| 915 | Neckties hung like boards | They swing, and lie on the chest |
+| 916 | A skirt blown by the wind kept the shadow of a still one | The shadow follows the folds |
+| 917 | People you were watching vanished and turned up elsewhere | They walk there |
+| 918 | People snapped on to a stool and off it | They bend, sit, and push themselves up off their knees |
+| 919 | People spun round on the spot in under half a second | They turn at the speed people do |
+| 920 | A foot was left in the air when somebody stopped walking | The last steps are short |
+| 921 | The stool vanished as soon as somebody stood up | It stays until you look away |
+| 922 | Running sheep sank into a hill going up and floated coming down | Their feet stay on the grass |
+| 923 | Bosun's paws sank up to 19 cm into steep ground | Nine at the very worst |
+| 924 | In Friday's chase a guard twelve metres in front of you could be moved to a new place while you watched | Only guards out of your sight are ever moved, and the next moment waits until there are enough of them |

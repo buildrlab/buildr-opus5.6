@@ -352,7 +352,7 @@ export class Sheep extends Herd {
           e.wall = 1.4;
         }
       }
-      e.p.y = damp(e.p.y, h, 18, dt);
+      e.p.y = damp(e.p.y + climb(e, dt), h, 18, dt);
       e.pitch = damp(e.pitch, Math.atan2(f - b, 0.64), 8, dt);
       if (d2 < 45 * 45)
         e.bank = damp(
@@ -399,6 +399,8 @@ const LEGS: [string, string, number, number, number, number, number, number][] =
   ['fR', 'fkR', 0.22, 0.24, 0.75, 1, 0.64, -1],
 ];
 const HIP = 0.42;
+/** What the hill gives it this frame. Only the bumps are smoothed, or its hooves would be in the turf all the way up. */
+const climb = (e: { pitch: number; speed: number }, dt: number) => Math.tan(e.pitch) * e.speed * dt;
 function stride(crowd: Crowd, B: Record<string, number>, e: Gait, i: number, time: number, dt: number) {
   const { rot, off } = crowd;
   // A lamb takes the same strides at its own size.
@@ -420,7 +422,7 @@ function stride(crowd: Crowd, B: Record<string, number>, e: Gait, i: number, tim
   // On a slope the legs stay upright under it, though the back goes with the hill.
   const lean = -HIP * Math.tan(clamp(e.pitch, -0.45, 0.45)) * 0.8;
   const nose = run * 0.09 * Math.sin((e.step + 0.12) * Math.PI * 2);
-  const bank = clamp(e.bank ?? 0, -0.55, 0.55);
+  const bank = clamp(e.bank ?? 0, -0.8, 0.8);
   const bob = run * 0.045 * wave - 0.012 - going * 0.012 - run * 0.022 - Math.abs(bank) * 0.12 - lean * lean * 1.1;
   // Down on its knees first and then its haunches, with its feet folded in under the wool.
   const lie = e.lie ?? 0;
@@ -519,7 +521,7 @@ export class Flock extends Herd {
       e.yaw += wrapAngle(e.want - e.yaw) * (1 - Math.exp(-12 * dt));
       const s = Math.sin(e.yaw) * 0.32;
       const c = Math.cos(e.yaw) * 0.32;
-      e.p.y = damp(e.p.y, h(e.p.x, e.p.z), 18, dt);
+      e.p.y = damp(e.p.y + climb(e, dt), h(e.p.x, e.p.z), 18, dt);
       e.bank = damp(e.bank ?? 0, (h(e.p.x + c, e.p.z - s) - h(e.p.x - c, e.p.z + s)) / 0.64, 10, dt);
       e.pitch = damp(e.pitch, Math.atan2(h(e.p.x + s, e.p.z + c) - h(e.p.x - s, e.p.z - c), 0.64), 8, dt);
       e.g = damp(e.g, e.graze, 3.2, dt);

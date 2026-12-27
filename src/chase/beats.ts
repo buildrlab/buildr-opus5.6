@@ -186,7 +186,7 @@ export class Beats {
     const { hunt, her } = this.on;
     const free = hunt.guards.filter((g) => !not.includes(g) && g.mind === 'beat' && !g.rest);
     const list = free.length ? free : hunt.guards.filter((g) => !not.includes(g));
-    const cost = (g: Guard) => Math.abs(g.station - s) + (far(g, her) < 40 ? 60 : 0);
+    const cost = (g: Guard) => Math.abs(g.station - s) + (far(g, her) < 40 ? 600 : 0);
     return list.reduce((a, g) => (cost(g) < cost(a) ? g : a));
   }
   /** Out of sight he puts out his light, and here he lights it. */
@@ -202,6 +202,9 @@ export class Beats {
   private set(of: Of): boolean {
     const { hunt, her } = this.on;
     const { along, length } = hunt;
+    // Nobody is moved from in front of her: it waits until there are enough of them out of her sight.
+    const men = { alarm: 1, track: 1, pass: this.heat ? 2 : 1, line: 3, sheep: 0, hare: 0 }[of as string] ?? 0;
+    if (hunt.guards.filter((g) => far(g, her) >= 40).length < men) return false;
     if (of === 'alarm' || of === 'track') {
       const g = this.pick(length);
       this.men = [g];

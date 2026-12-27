@@ -127,6 +127,8 @@ export class Islander<Id extends AnyId = PersonId> {
   /** Where a scene wants them, and where one has put them. */
   post: Gathered | null = null;
   now: Gathered | null = null;
+  /** The last step of the way to where they are wanted. */
+  last: THREE.Vector3 | null = null;
   get posted(): boolean {
     return !!this.now;
   }
@@ -218,7 +220,13 @@ interface Race {
   off: boolean;
   /** Metres a second, for somebody who is only walking there. */
   pace?: number;
+  /** They are on their way to where a scene wants them, or home for null, and get up first if they were sitting. */
+  then?: { post: Gathered | null; rise: number };
 }
+/** What nobody can be seen to get into: whoever is found so is found so. */
+const FOUND = new Set<Gathered['pose']>(['lie', 'sleep', 'grip', 'write', 'doze']);
+/** How fast anybody walks to where they are wanted, how long they are given before they are simply there, and how long with her beside them. */
+const WALKS = { pace: 1.2, give: 45, beside: 120 };
 const NOTHING: Round[] = [];
 /** Things that stand where the world knows nothing of them, as rounds on the ground. */
 interface Round {
@@ -556,8 +564,55 @@ export class People implements Asked {
     // Waiting until nobody is looking; but a scene can't wait for ever.
     p.wait += dt;
     const to = p.post;
-    if (p.wait > 9 || ((!p.here || !this.inView(p.position)) && (to?.pose === 'away' || !this.inView(to ? to.at : p.place.at))))
+    const on = p.fled?.then;
+    // Only somebody she can see, who is on their feet or can get to them, and is not wanted lying down.
+    const walks =
+      p.here && !!p.body && !p.seat && !p.lent && !this.abroad && !(to && FOUND.has(to.pose)) && !(p.now && FOUND.has(p.now.pose));
+    if (
+      p.wait > (!walks ? 9 : p.position.distanceTo(this.ctx.camera.position) > 25 ? WALKS.give : WALKS.beside) ||
+      ((!p.here || !this.inView(p.position)) && (to?.pose === 'away' || !this.inView(to ? to.at : p.place.at)))
+    )
       this.settleDown(p, to);
+    else if (walks && dt > 0 && !p.talking && !(on && on.post === to) && (!p.fled || on)) this.setOut(p, to);
+  }
+  /** Under her eyes they walk to where they are wanted, or only turn and sit down if they are there already. */
+  private setOut(p: Islander<AnyId>, to: Gathered | null): void {
+    const away = to?.pose === 'away';
+    const at = away || !to ? p.place.at : to.at;
+    const off = Math.hypot(at.x - p.position.x, at.z - p.position.z);
+    if (off < 0.35 && !away) return this.takeUp(p, to);
+    if (local(p)) this.company.drop(p);
+    this.stow(p);
+    p.greet = p.shock = -1;
+    const rise = p.body!.now.hips.y < 0.8 ? 1.1 : 0;
+    p.now = { id: p.id, at: p.position.clone(), yaw: p.yaw, pose: 'stand' };
+    this.carrying(p);
+    p.fled = {
+      to: at.clone(),
+      flow: this.nav.field(at, this.last?.tide ?? 0),
+      done: () => {},
+      t: 0,
+      off: false,
+      pace: WALKS.pace * (1 - 0.3 * p.body!.old),
+      then: { post: to, rise },
+    };
+  }
+  /** They are as good as there: the last of it is a step and a turn, and then they sit, or wave, or go back to work. */
+  private takeUp(p: Islander<AnyId>, g: Gathered | null): void {
+    p.fled = null;
+    if (g?.pose === 'away') {
+      // At their own door, and in.
+      this.settleDown(p, g);
+      return;
+    }
+    p.post = p.now = g;
+    p.ways?.reset();
+    p.last = g ? g.at : p.place.at;
+    this.carrying(p);
+    if (g) return;
+    p.goal.yaw = p.place.yaw;
+    if (p.way) p.s = p.way.nearest(p.position.x, p.position.z).s;
+    p.enter(p.id === 'colm' ? 'walk' : p.id === 'tadhg' ? 'look' : 'work');
   }
   /** Puts them where they were told to be, whoever is looking: something else is wanted of them now. */
   private due(p: Islander<AnyId>): void {
@@ -577,7 +632,7 @@ export class People implements Asked {
     p.now = g;
     p.ways?.reset();
     p.greet = p.shock = -1;
-    p.fled = p.seat = null;
+    p.fled = p.seat = p.last = null;
     this.stow(p);
     if (p === this.minder) this.minder = null;
     p.cross = p.line = 0;
@@ -687,7 +742,8 @@ export class People implements Asked {
   private seat(p: Islander<AnyId>, wants: boolean): void {
     let o = this.seats.get(p);
     if (!wants) {
-      if (o) {
+      // It stays where it is until they are off it and she has looked away.
+      if (o && !this.inView(o.position)) {
         o.removeFromParent();
         o.geometry.dispose();
         this.seats.delete(p);
@@ -700,8 +756,9 @@ export class People implements Asked {
       this.object.add(o);
       this.seats.set(p, o);
     }
-    o.position.copy(p.position);
-    o.rotation.y = p.yaw;
+    if (p.now) o.position.copy(p.now.at);
+    else o.position.copy(p.position);
+    o.rotation.y = p.now?.yaw ?? p.yaw;
     o.scale.setScalar(p.body!.stool);
     o.visible = p.body!.folk.root.visible;
   }
@@ -1153,6 +1210,8 @@ export class People implements Asked {
   }
   /** They stand where they have got to until they are put somewhere else. */
   private arrive(p: Islander<AnyId>): void {
+    const then = p.fled?.then;
+    if (then) return this.takeUp(p, then.post);
     const pose = (p.fled?.pace && p.now?.pose) || 'stand';
     p.fled = null;
     p.post = p.now = { id: p.id, at: p.position.clone(), yaw: p.yaw, pose };
@@ -1168,9 +1227,10 @@ export class People implements Asked {
       return;
     }
     // Straight there until the way is known, and at the end of it.
-    if (left < 6 || !r.flow.along(p.position.x, p.position.z, 5, v)) v.copy(r.to);
+    if (left < (r.then ? 1.5 : 6) || !r.flow.along(p.position.x, p.position.z, 5, v)) v.copy(r.to);
     const b = p.body!;
     if (r.pace) {
+      if (r.then && r.t < r.then.rise) return;
       if (!p.talking) this.saunter(p, v, left, r.pace);
       return;
     }
@@ -1201,7 +1261,7 @@ export class People implements Asked {
     }
     // Turned most of the way before he sets off, and slower for the last of it.
     const off = Math.abs(wrapAngle(G.yaw - p.yaw));
-    G.speed = off > 0.9 ? 0 : Math.min(pace, 0.3 + left);
+    G.speed = off > 0.9 ? 0 : Math.min(pace, 0.4 + 1.1 * left);
     const side = 0.55 * Math.sin(this.time * 0.37 + p.n) * smooth(0.4, 0.9, Math.sin(this.time * 0.21 + p.n));
     p.body!.look = p.eyes.set(p.position.x + Math.sin(p.yaw + side) * 6, p.position.y + 1.1, p.position.z + Math.cos(p.yaw + side) * 6);
   }
@@ -1502,7 +1562,8 @@ export class People implements Asked {
     b.brow = b.frown = 0;
     p.goal.speed = 0;
     p.goal.turn = 5;
-    p.goal.most = 7;
+    // Nobody whips round on the spot. Only a runner turns as fast as that, or whoever has a hold of her.
+    p.goal.most = b.speed > 1.9 || p === this.minder ? 7 : 3 - 0.8 * b.old;
     const { beetle } = p.parts;
     if (beetle) beetle.visible = false;
     if (p.posted) this.posture(p, dt);
@@ -1954,6 +2015,12 @@ export class People implements Asked {
       if (p !== this.minder && (!p.way || p.talking || p.astray || p.posted || p.loose)) {
         p.position.x += Math.sin(p.yaw) * b.speed * dt;
         p.position.z += Math.cos(p.yaw) * b.speed * dt;
+      }
+      if (p.last) {
+        const k = 1 - Math.exp(-4 * dt);
+        p.position.x += (p.last.x - p.position.x) * k;
+        p.position.z += (p.last.z - p.position.z) * k;
+        if (Math.hypot(p.last.x - p.position.x, p.last.z - p.position.z) < 0.004) p.last = null;
       }
       b.at.x = p.position.x;
       b.at.z = p.position.z;

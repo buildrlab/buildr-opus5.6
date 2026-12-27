@@ -192,6 +192,8 @@ export class DogMotion {
   private paddle = 0;
   private saccadeT = 0;
   private saccade = new THREE.Vector2();
+  /** How much higher than usual he is carried, to keep his paws out of a steep hill. */
+  private clear = 0;
   private stretchDrop = 0;
   headWorld = new THREE.Vector3();
   private pel: THREE.Bone;
@@ -549,7 +551,7 @@ export class DogMotion {
       trot * 0.013 * Math.cos(ph * 2 + 0.6) + walk * 0.005 * Math.cos(ph * 2) * smooth(0, 0.8, v) + g * 0.035 * Math.sin(ph + 2.4);
     const rock = g * 0.11 * Math.sin(ph + 0.9);
     const flexG = g * 0.36 * Math.sin(ph - 0.35);
-    const crouch = -Math.abs(slope) * 0.05 - g * 0.035 - this.stretchDrop;
+    const crouch = -Math.abs(slope) * 0.05 - g * 0.035 - this.stretchDrop + this.clear;
 
     const slopePitch = Math.atan(slope) * land;
     const span = 0.42;
@@ -701,6 +703,9 @@ export class DogMotion {
   private legs(dt: number, P: DogPose) {
     this.paddle += dt * (6 + Math.abs(this.speed) * 2);
     let over = 0;
+    let deep = 0;
+    // Legs fold further on a steep hill than they do on the flat.
+    const steep = smooth(0.3, 0.7, Math.abs(this.gFront.x - this.gHind.x) / 0.43);
     for (let i = 0; i < 4; i++) {
       const f = this.feet[i];
       const S = this.jointAt(f.rest.up, f.hind, v1);
@@ -712,7 +717,9 @@ export class DogMotion {
         v3.set(f.home.x * 0.95, S.y - 0.24 + 0.075 * Math.sin(a), S.z + (f.hind ? -0.04 : 0.05) + 0.11 * Math.cos(a));
         T.lerp(v3, this.swim);
       }
-      T.y = Math.min(T.y, S.y - (f.hind ? 0.19 : 0.13));
+      const most = S.y - (f.hind ? 0.19 : 0.13) + 0.045 * steep;
+      if (f.t < 0 && f.holdW < 0.01 && this.swim < 0.01) deep = Math.max(deep, T.y - most);
+      T.y = Math.min(T.y, most);
       if (f.holdW > 0.001) T.lerp(f.hold, f.holdW);
 
       // Angle of the pastern or hock: trailing feet tip onto their toes, lifted feet fold.
@@ -774,6 +781,9 @@ export class DogMotion {
       q2.setFromAxisAngle(X, droop - slopeA);
       b.paw.quaternion.copy(q3.copy(q1).invert()).multiply(q2);
     }
+    // Going down something steep the hill comes up behind him: he rides higher, or his paws would be in it.
+    const clear = clamp((this.clear + deep) * 0.7, 0, 0.12);
+    this.clear = damp(this.clear, clear, clear > this.clear ? 40 : 6, dt);
     this.stretchDrop = damp(this.stretchDrop, clamp(over * 1.2, 0, 0.12), 10, dt);
   }
 

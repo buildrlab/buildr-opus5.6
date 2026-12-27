@@ -4,6 +4,7 @@
  * stands and falls, buttons sewn on where the cloth is.
  */
 import * as THREE from 'three';
+import { KNOT, hangFrom } from './necktie';
 import { clamp, lerp, smooth } from '../rig';
 
 /** What a piece is made of, as the cloth shader knows it. */
@@ -41,6 +42,8 @@ const SHADE = (ny: number) => 0.84 + 0.16 * clamp(ny * 0.6 + 0.6);
 
 export class Tailor {
   readonly parts: THREE.BufferGeometry[] = [];
+  /** There is a tie among them, which needs a bone of its own. */
+  tied = false;
   /** How far off the body the coat is, once there is one. */
   over: ((x: number, y: number, z: number) => number) | null = null;
   /** Where each colour lies in what is made, so that it can be dyed again: part, first and how many corners. */
@@ -947,11 +950,13 @@ export const collar =
     t.collar(o);
 /** How much higher a collar meets at the throat when it is buttoned. */
 const SHUT = 0.02;
-/** A tie, knotted by a man who has better things to do. */
+/** A tie, knotted by a man who has better things to do. `held` is how high up a buttoned coat closes over it. */
 export const tie =
-  (colour: number, to = 1.12): Garment =>
+  (colour: number, to = 1.12, held?: number): Garment =>
   (t) => {
     panel(colour, 1.4, to, (y) => 0.0125 + (1.4 - y) * 0.055, 0.0075)(t);
+    hangFrom(t.bone(KNOT.name), t.parts[t.parts.length - 1], held);
+    t.tied = true;
     const at = t.on(0, 1.402);
     if (!at) return;
     // Up between the two points of the collar, a little out from the throat.

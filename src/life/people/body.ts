@@ -177,6 +177,10 @@ export class Body {
   private lastYaw = 0;
   private ground = 0;
   private lean = 0;
+  /** 0..1, how far they are bent over their feet, getting up or sitting down. */
+  private over = 0;
+  /** Metres the hips are ahead of where they belong, to be over the feet. */
+  private onto = 0;
 
   constructor(
     readonly folk: Folk,
@@ -232,6 +236,19 @@ export class Body {
     out.set(this.at.x + c * w.x + s * w.z, 0, this.at.z - s * w.x + c * w.z);
     out.y = this.floor(out.x, out.z, this.at.y + 0.3);
     return out;
+  }
+
+  /** A hand on each knee to get up by, whatever the hands are wanted for once they are standing. */
+  private push(): void {
+    const { hips } = this.now;
+    for (const S of [1, -1] as const) {
+      const h = this.want.hand(S);
+      h.at.set(0.15 * S, hips.y + 0.07, hips.z + 0.4);
+      h.fingers.set(-0.15 * S, -0.35, 0.92);
+      h.palm.set(0, -0.93, -0.36);
+      h.pole.set(0.9, -0.3, -0.5);
+      h.spread(0.2);
+    }
   }
 
   private walk(dt: number, S: 1 | -1, f: Foot, run: number, stride: number, duty: number): void {
@@ -297,7 +314,9 @@ export class Body {
       const off = Math.hypot(v1.x - f.at.x, v1.z - f.at.z);
       const twist = Math.abs(wrapAngle(turn - f.yaw));
       // One that was in the air when they stopped comes down first.
-      if (other.step >= 1 && (other.down || !f.down) && (off > 0.1 * this.scale || twist > 0.4 || !f.down)) {
+      // Somebody getting up is on their feet before they move them.
+      const rising = this.now.hips.y < 0.78 && this.want.hips.y > this.now.hips.y + 0.05;
+      if (!rising && other.step >= 1 && (other.down || !f.down) && (off > 0.1 * this.scale || twist > 0.4 || !f.down)) {
         f.step = 0;
         f.from.copy(f.at);
         f.yaw0 = f.yaw;
@@ -323,7 +342,9 @@ export class Body {
     this.go = damp(this.go, moving ? 1 : 0, moving ? 7 : 6, dt);
     const run = smooth(2.3, 3.3, v);
     const { old, gait } = this;
-    const stride = scale * lerp((0.62 + 0.5 * Math.min(v, 2)) * gait.stride, 0.9 + 0.42 * v, run) * (1 - 0.24 * old);
+    // The last steps before a stop are short ones, or a foot would hang in the air for as long as a second.
+    const longest = (0.62 + 0.5 * Math.min(v, 2)) * gait.stride;
+    const stride = scale * lerp(Math.min(longest, 0.16 + 1.15 * v), 0.9 + 0.42 * v, run) * (1 - 0.24 * old);
     const duty = lerp(0.62, 0.36, run);
     if (moving && !this.moving) this.setOff(duty);
     this.moving = moving;
@@ -342,8 +363,16 @@ export class Body {
 
     this.busy = damp(this.busy, this.busyHands, 7, dt);
     const k = 1 - Math.exp(-this.quick * dt);
+    const was = now.hips.y;
+    if (want.hips.y - was > 0.07 && was < 0.82 && this.go < 0.1) this.push();
     now.ease(want, k);
     now.easeHands(want, k);
+    // Down on to a stool, or up off it, with the weight brought over the feet on the way.
+    const most = (0.55 - 0.2 * old) * dt;
+    if (dt < 0.1) now.hips.y = was + clamp(now.hips.y - was, -most, most);
+    const still = Math.abs(want.hips.y - now.hips.y);
+    const over = still > 0.03 ? Math.sin(Math.PI * clamp((now.hips.y - 0.57) / 0.34)) : 0;
+    this.over = damp(this.over, over * (1 - this.go), 9, dt);
 
     // The body rides on the lower of the two feet, a little between them.
     const g = this.floor(this.at.x, this.at.z, this.at.y + 0.4);
@@ -368,6 +397,13 @@ export class Body {
     // Walking the hips are highest over the standing foot; running they are lowest there.
     hips.y +=
       go * (Math.cos(beat * 2) * lerp(0.012 * gait.bounce, -0.034, run) - lerp(0.004 + 0.008 * Math.max(0, gait.bounce - 1), 0.05, run));
+    // On the way up they are over their feet, which are still out in front, and not leaning back from them.
+    const out =
+      ((this.L.at.x + this.R.at.x) / 2 - this.at.x) * Math.sin(this.yaw) +
+      ((this.L.at.z + this.R.at.z) / 2 - this.at.z) * Math.cos(this.yaw);
+    const above = want.hips.y > 0.84 ? smooth(0.62, 0.8, now.hips.y) * (1 - go) : 0;
+    this.onto = damp(this.onto, clamp(out / scale, 0, 0.42) * 0.85 * above, 12, dt);
+    hips.z += Math.max(0.17 * this.over, this.onto);
     // Down on the bad hip, and quickly off it: he throws himself over it to keep the leg straight.
     const limp = go * (1 - run) * gait.limp;
     const sore = Math.max(0, Math.cos(beat) * Math.sign(limp)) * Math.abs(limp);
@@ -392,7 +428,7 @@ export class Body {
     figure.trunk(
       hips,
       e1.set(
-        now.pelvis.x + forward * 0.4 + this.windZ * 0.4,
+        now.pelvis.x + 0.26 * this.over + forward * 0.4 + this.windZ * 0.4,
         now.pelvis.y - twist,
         now.pelvis.z * (1 - go) -
           go * Math.cos(beat) * (0.03 + 0.03 * old) * gait.roll -
@@ -402,7 +438,7 @@ export class Body {
           this.windX * 0.4,
       ),
       e2.set(
-        now.spine.x + forward * 0.6 + breath + this.windZ * 0.6,
+        now.spine.x + 0.34 * this.over + forward * 0.6 + breath + this.windZ * 0.6,
         now.spine.y + twist * 0.9,
         now.spine.z + go * Math.cos(beat) * 0.02 - 0.05 * sore * Math.sign(limp) - this.rest * 0.028 + this.windX * 0.6,
       ),
@@ -415,7 +451,13 @@ export class Body {
     void ahead;
     figure.shrug = 0.004 + breath * 0.45 + 0.012 * mirth + 0.006 * ha + this.feeling.weight * this.feeling.now.shoulders;
 
-    this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward + this.windZ, now.pelvis.y + now.spine.y + now.chest.y);
+    this.face(
+      dt,
+      time,
+      hips.y,
+      now.pelvis.x + now.spine.x + now.chest.x + 0.6 * this.over + forward + this.windZ,
+      now.pelvis.y + now.spine.y + now.chest.y,
+    );
 
     for (const S of [1, -1] as const) {
       const f = S > 0 ? this.L : this.R;
