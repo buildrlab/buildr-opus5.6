@@ -46,9 +46,15 @@ import { distanceAhead, filmFor, type Sky } from './game/studio';
 import { putOn, worn } from './game/colours';
 import { Game } from './game/game';
 import { share as shareOf } from './game/ledger';
-import { saveChart, savePostcard } from './game/postcard';
+import { keep, saveChart, savePostcard } from './game/postcard';
+import { drawWeek } from './game/weekcard';
+import { reach, unpack } from './saga/carry';
+import { loadWeek, storeWeek } from './saga';
+import { installer, settleIn } from './ui/install';
+import { openYours } from './ui/yours';
+import { setCalm } from './pastime/feel';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
-import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
+import { carryLink, FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
 import { create as createLife } from './life';
 import { PatternDay } from './pattern';
 import { Board } from './pattern/board';
@@ -154,6 +160,24 @@ function sailTo(seed: string): void {
   location.reload();
 }
 
+/** A week that has come in the address, from another phone. Each is taken once, and never over one that is further on. */
+function takeUp(seed: string): void {
+  const query = new URLSearchParams(location.search);
+  const code = query.get('carry');
+  if (!code) return;
+  query.delete('carry');
+  history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
+  try {
+    if (localStorage.getItem('skerrylight:carried') === code) return;
+    localStorage.setItem('skerrylight:carried', code);
+  } catch {
+    return;
+  }
+  const week = unpack(code, chapters.length);
+  const own = loadWeek(seed);
+  if (week && (!own || reach(week) > reach(own))) storeWeek(seed, week);
+}
+
 async function start(): Promise<void> {
   boot.classList.remove('early');
   bar.style.width = '24%';
@@ -206,6 +230,8 @@ async function start(): Promise<void> {
   /** The date, when they have come for the day's games. */
   const holiday = isPattern(address) ? today() : null;
   const seed = holiday ? islandOf(holiday) : address ?? lastSeed() ?? FIRST_ISLAND;
+  takeUp(seed);
+  settleIn();
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
   const chip = graphicsName(renderer);
   const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
@@ -347,6 +373,13 @@ async function start(): Promise<void> {
   scene.add(follow.object, follow.knots.object);
   const strand = new Strand(ctx, { world, life, state, colliders });
   scene.add(strand.object);
+  /** As much movement in the picture as whoever is playing can put up with. */
+  const steady = () => {
+    setCalm(settings.calm);
+    rig.calm = settings.calm;
+    (world.object?.userData.steady as ((on: boolean) => void) | undefined)?.(settings.calm);
+  };
+  steady();
   const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, strand, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas), quiet: () => audio.idle() }, chapters, { staying, boards: boardsOff, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
@@ -625,7 +658,14 @@ async function start(): Promise<void> {
     const sofar = game.ledger([album.count, KINDS.length], folk.told, finds.count);
     const now = game.pastimes.find((p) => p.sport.active);
     const { outings } = game;
+    const pass = saga.passable ?? (fog.state === 'running' ? 'Find Packie for me' : null);
     ui.menu({
+      yours: () => openMine(openMenu),
+      pass: pass ? { label: pass, go: () => {
+        pause(false);
+        if (fog.state === 'running') fog.pass();
+        else saga.pass();
+      } } : null,
       guide: guide(), how: () => openHow(false, openMenu),
       game: now ? {
         label: now.label,
@@ -651,6 +691,7 @@ async function start(): Promise<void> {
         input.sensitivity = settings.sensitivity;
         input.invertY = settings.invertY;
         ui.root.classList.toggle('big', settings.big);
+        steady();
         audio.setVolume(1, settings.music, settings.effects);
       },
       restart: () => {
@@ -674,6 +715,49 @@ async function start(): Promise<void> {
       unstick: () => {
         pause(false);
         game.backToPath();
+      },
+    });
+  };
+
+  /** Whatever went wrong last in this visit, for a report. */
+  let trouble = '';
+  addEventListener('error', (e) => (trouble = String(e.message).slice(0, 200)));
+  addEventListener('unhandledrejection', (e) => (trouble = String(e.reason).slice(0, 200)));
+  const details = () => {
+    const week = loadWeek(seed);
+    return [
+      `Skerrylight pass ${__PASS__}, island ${seed}`,
+      `Week: ${week ? (week.done ? 'finished' : `day ${week.day}, step ${week.step}`) : 'not begun'}${game.started ? `, at ${guide()}` : ''}`,
+      `Picture: ${quality}, ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, ${input.device}`,
+      `Sound: ${audio.ready() ? 'on' : 'not begun'}, music ${settings.music}`,
+      `Browser: ${navigator.userAgent}`,
+      ...(trouble ? [`Last error: ${trouble}`] : []),
+    ].join('\n');
+  };
+  const openMine = (back: () => void) => {
+    const { code } = saga;
+    const link = code ? carryLink(seed, code) : null;
+    const { href } = location;
+    // An iPhone puts the address as it stands on the home screen, and keeps nothing else for it.
+    if (link && installer() === 'apple') history.replaceState(null, '', link.slice(link.indexOf('?')));
+    openYours((name, html) => ui.ask(name, html), {
+      days: saga.daysSeen, further: saga.further, link, details, issues: 'https://github.com/buildrlab/buildr-opus5.6/issues/new',
+      goBack: (day) => {
+        saga.goBack(day);
+        location.replace(shareLink(seed));
+        location.reload();
+      },
+      card: saga.at ? async () => {
+        draw(0);
+        const card = drawWeek(canvas, seed, saga.marks, saga.at === 'done');
+        const blob = await new Promise<Blob | null>((done) => card.toBlob(done, 'image/jpeg', 0.92));
+        return blob ? keep(blob, `skerrylight-week-${seed}.jpg`) : 'That one did not come out. Try again.';
+      } : null,
+      click: () => events.emit('ui:click', {}),
+      close: () => {
+        history.replaceState(null, '', href);
+        ui.closeLayer();
+        back();
       },
     });
   };
@@ -1107,6 +1191,7 @@ async function start(): Promise<void> {
     }))],
     useSeed: sailTo,
     pattern: () => (pattern ? void openPattern() : sailTo(PATTERN)),
+    yours: () => openMine(title),
   });
   const openPattern = async () => {
     const play = await pattern!.open();

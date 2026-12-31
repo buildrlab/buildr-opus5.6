@@ -450,7 +450,7 @@ export class Weather {
     side.needsUpdate = true;
     const strength = 0.6 + 0.4 * storm;
     this.life = 0.42; this.again = 0.13;
-    this.atm.strike(this.hit, strength);
+    this.atm.strike(this.hit, this.calm ? strength * 0.22 : strength);
     this.ctx.events.emit('weather:lightning', { position: this.hit.clone(), strength });
   }
 
@@ -471,7 +471,7 @@ export class Weather {
     }
     if (this.life > 0) {
       this.life -= dt;
-      if (this.again > 0 && (this.again -= dt) <= 0) this.atm.strike(this.hit, 0.8);
+      if (this.again > 0 && (this.again -= dt) <= 0 && !this.calm) this.atm.strike(this.hit, 0.8);
       const k = Math.max(0, this.life / 0.42);
       this.boltU.uOn.value = k * (0.55 + 0.45 * Math.sin(this.age * 95));
       this.bolt.visible = this.life > 0;
@@ -479,5 +479,7 @@ export class Weather {
   }
   /** For stills */
   strikeNow() { this.strike(1); }
+  /** Lightning is a glow behind the cloud, and does not flicker. */
+  calm = false;
   dispose() { this.object.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
 }

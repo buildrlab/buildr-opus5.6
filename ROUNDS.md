@@ -1089,3 +1089,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1083 | A thumb that never stopped still pressed "Don't show these" in the end, and every later card was gone. | That button waits for a real pause, however long it takes. |
 | 1084 | Running the wrong way in the night chase moved her on towards the door again and again. | She is put back at the nearest she had been, and only somebody still lost after that is taken on. |
 | 1085 | A card made in a slow moment had used up its waiting time before anybody saw it. | It counts from when it is on the screen. |
+| 1086 | The game could only be had by opening a web page with a signal. | It goes on a phone's home screen with its own picture, opens on the whole screen, and plays with no signal after the first time. |
+| 1087 | A week begun on a phone stayed on that phone. | "Your week" on the title gives a link that opens on another phone or computer at the same place. |
+| 1088 | What you had said on Tuesday could only be changed by starting on Sunday again. | Go back to any morning you have reached, and forward again to where you were. |
+| 1089 | Somebody who only wanted the story could be stopped by a boat race. | Every game and chase in the week can be let go by from the menu, and the story takes it from there. |
+| 1090 | The boat, the running and the lightning can make people queasy. | "Steadier picture" in the menu: about 40% less rise and fall in the boat, no shake, and soft lightning. |
+| 1091 | There was nothing to keep or send at the end of a week. | A card with a picture of the island and what you did on it. |
+| 1092 | The lantern man never noticed boots at his heels. | He hears them, covers his light and slips ahead. A sign says "He will hear you" in time to hang back. |
+| 1093 | If something went wrong, there was no way to say so. | "Report it" fills in the day, the phone and the picture setting, and shows all of it before it is sent. |
+| 1094 | On phones, guards' signs lay on each other and on "Hide here", and the tune's name lay on the match score. | They stand side by side, stay off the words, and the tune's name waits. |
+| 1095 | Nothing checked a change before it went in. | GitHub builds the game and plays the week from Sunday to the big night after every change. |

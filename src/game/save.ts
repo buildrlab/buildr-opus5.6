@@ -18,10 +18,12 @@ export interface Settings {
   invertY: boolean;
   /** Larger subtitles, hints and instructions. */
   big: boolean;
+  /** Less shaking, rocking and flashing. */
+  calm: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high';
 }
 
-const DEFAULTS: Settings = { music: 0.8, effects: 0.9, sensitivity: 1, invertY: false, big: false, quality: 'auto' };
+const DEFAULTS: Settings = { music: 0.8, effects: 0.9, sensitivity: 1, invertY: false, big: false, calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto' };
 
 // Storage can be missing or refuse, for example in private windows and embedded frames.
 function read<T>(key: string): T | null {

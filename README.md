@@ -68,6 +68,11 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Walk Slieve League.** It opens straight from the title screen, and so does Maghera strand. The places are real, drawn in to a size you can walk in a few minutes.
 - **Walk for me.** One tap, and she walks to the next part of the story by herself, by the paths. Push the stick or a key and you have her back.
 - **Skip the walk.** The menu shows the day and what comes next, and will take you straight there.
+- **Put it on your home screen.** "Your week" on the title screen says how on your phone. It then opens on the whole screen, and plays with no signal.
+- **Go back to a day.** The same page has every day you have reached. Start again from that morning and answer differently.
+- **Carry your week with you.** It also gives you a link that opens on another phone or computer at the same place in the week, and makes a card of what you did.
+- **Let a game go by.** If you only want the story, open the menu during any game or chase in the week and let it go by. The story carries on.
+- **Steady the picture.** If the boat or the running makes you queasy, tick "Steadier picture" in the menu. It also softens the lightning.
 - **Play the old story.** Skerrylight began as another game, about a storm, five dark lighthouses and a lantern that keeps blowing out. It is still there, under the pictures on the title screen, with its gliding and its rising winds.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
@@ -144,7 +149,7 @@ Progress is saved in your browser. Drawing quality, volume and mouse speed are i
 
 A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 a frame takes 9 to 12 ms on the highest setting and about 6 ms on the lightest, where 60 frames a second allows 16.7 ms. While it loads, the game times a few frames and picks the setting that suits your machine, then keeps adjusting as you play. If it still feels slow, choose Light under Picture in the menu.
 
-It has been played from start to finish by a script in Chrome, Firefox 162 and WebKitGTK 2.52 (WebKit is also what Safari is built on). Safari itself and real phones have not been tried yet; phone screens and touches were simulated.
+It has been played from start to finish by a script in Chrome, Firefox 162 and WebKitGTK 2.52 (WebKit is also what Safari is built on). The whole week has also been played by touch in Safari on Apple's iPhone simulator. Real phones have had far less testing. If something goes wrong on yours, "Your week" on the title screen has a "Report it" button that fills in the details.
 
 ## Run it on your own computer
 
@@ -169,16 +174,17 @@ This writes `dist/index.html`. That one file is the whole game: open it by doubl
 
 ### Test it
 
-A scripted player plays the whole game on four islands, from the beach to the last card, and reports any island where it gets stuck.
+A scripted player walks through the week, day by day, talks to everybody and lets the games go by. It reports any day that can't be finished. A second one plays the old story of the five lamps on four islands.
 
 ```bash
 npm install --no-save playwright
 npx playwright install chromium
 npm run build
 npm test
+npm run test:old-story
 ```
 
-Try other islands with `node test/play.mjs some-name-1 another-name-2`.
+Play only some of the days with `node test/week.mjs 3 4`, or another island with `SEED=some-name-1 node test/week.mjs`. GitHub builds the game and plays the week after every change; see [check.yml](.github/workflows/check.yml).
 
 ### Put it online
 

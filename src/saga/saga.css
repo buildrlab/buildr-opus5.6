@@ -290,3 +290,6 @@
 .scene .heard, .quiet .heard, #ui:has(.layer.on) .heard { display: none; }
 #ui.big .heard { font-size: 22px; } #ui.big .heard b { font-size: 17px; }
 #ui:has(.heard.on) :is(.place, .tune) { visibility: hidden; }
+@media (max-height: 480px) { .week[data-device='touch']:has(.walks.on) .place { top: 38vh; } .week[data-device='touch']:is(:has(.earned.on), :has(.toast.on)) .place { visibility: hidden; } }
+/* A page for her notebook is up for seven seconds, and the chase's own words wait for it. */
+#ui:has(.slip:not(.off)) .chase:not(.turn) .ch-tip, #ui:has(.slip:not(.off)) .waypoint { visibility: hidden; }

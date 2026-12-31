@@ -21,6 +21,9 @@ export function seedFromAddress(): string | null {
   return /^[a-z0-9][a-z0-9-]{1,40}$/.test(text) ? text : null;
 }
 
+/** The same, with a week in it to be carried on with. */
+export const carryLink = (seed: string, code: string): string => shareLink(seed).replace('#', `?carry=${code}#`);
+
 const HOME = 'https://buildrlab.github.io/buildr-opus5.6/';
 
 /** The address to share. Inside an embedding page the frame's own address is no use to anyone. */

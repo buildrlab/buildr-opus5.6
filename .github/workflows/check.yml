@@ -1,0 +1,54 @@
+# On every change: does it build, and can the week still be played from Sunday to the big night?
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the types and build
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Sunday to Tuesday', run: 'test/week.mjs 0 1 2' }
+          - { name: 'Wednesday and Thursday', run: 'test/week.mjs 3 4 5' }
+          - { name: 'Friday to the big night', run: 'test/week.mjs 6 7 8 9' }
+    name: Play ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npm install --no-save --no-package-lock playwright@1
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node ${{ matrix.run }}

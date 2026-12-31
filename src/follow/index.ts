@@ -44,6 +44,8 @@ const HEARD = 8;
 const NEAR = 14;
 /** Nobody gets this close to him. He is off again, whatever he was doing. */
 const REACH = 6.5;
+/** Seconds of that before he does. */
+const HEEL = 4.5;
 /** Further off than this she is part of the hill. */
 const SEES = 44;
 const v = new THREE.Vector3();
@@ -78,7 +80,7 @@ export class Follow {
   private speed = 0;
   private yaw = 0;
   private position = new THREE.Vector3();
-  private mind: 'walk' | 'stop' | 'look' | 'wait' | 'last' = 'walk';
+  private mind: 'walk' | 'stop' | 'look' | 'wait' | 'slip' | 'last' = 'walk';
   private t = 0;
   private next = 12;
   private light = 1;
@@ -86,6 +88,8 @@ export class Follow {
   private sure = 0;
   private time = 0;
   private learnt = 0;
+  /** Seconds she has been treading on his heels. */
+  private heel = 0;
   private readonly stoop = new Stoop();
 
   constructor(private ctx: Ctx, private deps: Deps) {
@@ -141,7 +145,7 @@ export class Follow {
   start(ahead: number): void {
     const { state, parent } = this.deps;
     this.stop();
-    Object.assign(this, { s: ahead, trod: ahead, speed: 0, mind: 'walk', t: 0, next: 9, light: 1, still: 0, sure: 0, time: 0, turns: 0, seen: 0, near: false, done: 0 });
+    Object.assign(this, { s: ahead, trod: ahead, speed: 0, mind: 'walk', t: 0, next: 9, light: 1, still: 0, sure: 0, time: 0, turns: 0, seen: 0, near: false, done: 0, heel: 0 });
     this.yaw = this.point(ahead, this.position);
     this.borrow();
     this.hud = new Hud(parent);
@@ -235,6 +239,8 @@ export class Follow {
     const moving = Math.hypot(p.velocity.x, p.velocity.z);
     const down = p.crouch > 0.5;
     this.near = far < HEARD * 1.5;
+    // Boots that close behind him he hears in the end.
+    this.heel = live && this.near && this.mind === 'walk' && !down ? this.heel + dt : Math.max(0, this.heel - dt * 2);
     this.t += dt;
     this.next -= dt;
     this.done = clamp(this.s / Math.max(1, this.length));
@@ -246,7 +252,12 @@ export class Follow {
       want = far > FAR * 1.3 ? 0 : far > FAR ? 0.6 : far < NEAR ? 3.4 + (NEAR - far) * 0.55 : clamp(2.1 + (GAP - far) * 0.06, 1.5, 3.4);
       const left = this.length - this.s;
       if (left < 1) this.go('last');
-      else if (this.next < 0 && far < SEES && far > NEAR && left > 14 && live) this.go('stop');
+      else if (this.heel > HEEL && left > 14) {
+        this.heel = 0;
+        this.seen++;
+        this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'covered', position });
+        this.go('slip');
+      } else if (this.next < 0 && far < SEES && far > NEAR && left > 14 && live) this.go('stop');
     } else if (this.mind === 'stop') {
       // The light stops swinging before he turns. That is her warning.
       if (this.t > 1.35) {
@@ -269,6 +280,10 @@ export class Follow {
       this.still = down || moving < 0.3 ? this.still + dt : 0;
       if (this.still > 2.4 && this.t > 3) this.go('walk');
       else if (this.t > 14) this.go('walk');
+    } else if (this.mind === 'slip') {
+      // He has heard boots. Out goes the light, and he is off ahead in the dark before anybody can come up with him.
+      want = far < 30 ? 6.4 : 2;
+      if (this.t > 3.4) this.go('walk');
     } else if (this.mind === 'last') {
       // Once it is dark he has gone in and across the field, and there is only the wall.
       if (this.t > 1.5 && this.lent) {
@@ -277,7 +292,7 @@ export class Follow {
       }
       if (this.t > 2.6 && far < 34) this.state = 'there';
     }
-    if (far < REACH && live && this.mind !== 'walk' && this.mind !== 'last') this.go('walk');
+    if (far < REACH && live && this.mind !== 'walk' && this.mind !== 'slip' && this.mind !== 'last') this.go('walk');
     if (this.mind !== 'look') this.sure = Math.max(0, this.sure - dt * 0.6);
     this.speed = damp(this.speed, live ? want : this.mind === 'walk' ? 1.6 : 0, 4, dt);
     this.s = Math.min(this.length, this.s + this.speed * dt);
@@ -288,8 +303,8 @@ export class Follow {
       this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'turn', position });
     }
     this.yaw = dampAngle(this.yaw, face, this.mind === 'look' ? 3.4 : 5, dt);
-    const lit = this.mind === 'wait' ? 0.02 : this.mind === 'last' ? 1 - smoothstep(0.6, 1.3, this.t) : 1;
-    this.light = damp(this.light, lit, this.mind === 'wait' ? 9 : 3, dt);
+    const lit = this.mind === 'wait' || this.mind === 'slip' ? 0.02 : this.mind === 'last' ? 1 - smoothstep(0.6, 1.3, this.t) : 1;
+    this.light = damp(this.light, lit, this.mind === 'wait' || this.mind === 'slip' ? 9 : 3, dt);
   }
 
   private go(mind: Follow['mind']): void {
@@ -390,11 +405,11 @@ export class Follow {
     hud.show(live);
     if (!live) return;
     const down = (deps.state.player.crouch ?? 0) > 0.5;
-    const danger = mind === 'stop' || mind === 'look' || mind === 'wait';
-    hud.look(danger ? (down ? 'hidden' : 'looking') : down ? 'hidden' : 'clear', this.sure / 0.75);
+    const danger = mind === 'slip' || mind === 'stop' || mind === 'look' || mind === 'wait';
+    hud.look(danger ? (down ? 'hidden' : 'looking') : down ? 'hidden' : this.near ? 'heard' : 'clear', danger ? this.sure / 0.75 : clamp(this.heel / HEEL));
     if (danger && down) this.learnt = Math.max(this.learnt, this.turns);
     const { hide } = hud.keys(deps.input.device);
-    hud.say(deps.speaking() ? '' : mind === 'wait' ? 'He has covered his light. Keep still.'
+    hud.say(deps.speaking() ? '' : mind === 'slip' ? 'He heard you, and he has covered his light. Hang back.' : mind === 'wait' ? 'He has covered his light. Keep still.'
       : mind === 'stop' ? down ? 'He is stopping. Stay down.' : `He is stopping. ${hide} Get down`
         : mind === 'look' ? (down ? `Stay down till he goes on. Then ${hide} to get up.` : `${hide} Get down`)
           : this.near ? 'Not so close. He will hear you.' : '');

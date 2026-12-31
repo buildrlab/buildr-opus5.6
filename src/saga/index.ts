@@ -46,10 +46,13 @@ import { Overhear } from './overhear';
 import { sheepAtWindow } from './window';
 import { lampInWindow } from './lamplight';
 import { recap } from '../story/recap';
+import { marksBefore, pack, reach } from './carry';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
 
 const KEY = 'skerrylight:week:';
 const CASE = 'skerrylight:case:';
+/** The furthest a week had got when she went back to an earlier day of it. */
+const AGO = 'skerrylight:ahead:';
 /** Version 1 had no far field: a week that was past Wednesday is two chapters further on now. */
 const FIELD = 4;
 /** The sky that each day has. */
@@ -96,7 +99,17 @@ export interface WeekSave {
   step: number;
   marks: string[];
   done: boolean;
+  /** How many marks there were on the morning of each day, so that it can be gone back to. */
+  morn?: (number | null)[];
+  /** The latest day reached, for somebody who has gone back. */
+  far?: number;
 }
+export const storeWeek = (seed: string, week: WeekSave): void => {
+  try {
+    localStorage.setItem(KEY + seed, JSON.stringify(week));
+    localStorage.setItem('skerrylight:last', JSON.stringify(seed));
+  } catch { /* storage is off, and there is nowhere to put it */ }
+};
 export const loadWeek = (seed: string, alone = false): WeekSave | null => {
   try {
     const kept = JSON.parse(localStorage.getItem((alone ? CASE : KEY) + seed) ?? 'null') as WeekSave | null;
@@ -325,6 +338,50 @@ export class Saga {
     this.deps.game.director.run(this.kept.done ? this.home() : this.week());
   }
 
+  /** The week so far, as letters for an address. Nothing when there is none, or it is only the case. */
+  get code(): string | null {
+    return this.alone || !this.at ? null : pack(this.kept);
+  }
+
+  /** The days that can be gone back to, and where she is now. */
+  get daysSeen(): { day: number; name: string; title: string; now: boolean }[] {
+    if (this.alone || !this.at) return [];
+    const { kept } = this;
+    const far = kept.done ? this.chapters.length - 1 : Math.max(kept.far ?? 0, kept.day);
+    return this.chapters
+      .map((c, day) => ({ day, name: ENGLISH[c.day] ?? c.day, title: c.title, now: !kept.done && day === kept.day }))
+      .filter(({ day }) => day <= far && !(this.chapters[day].id === 'road' && !this.deps.world.travel));
+  }
+  /** Where she was before she went back, if that was further on. */
+  private get ahead(): WeekSave | null {
+    try {
+      const was = JSON.parse(localStorage.getItem(AGO + this.ctx.seed) ?? 'null') as WeekSave | null;
+      return was?.v === 2 && !this.alone && reach(was) > reach(this.kept) ? was : null;
+    } catch {
+      return null;
+    }
+  }
+  get further(): string | null {
+    const was = this.ahead;
+    return was && (was.done ? 'the end of the week' : ENGLISH[this.chapters[was.day]?.day] ?? null);
+  }
+  /** To the morning of a day she has already seen, or with nothing given to where she was before that. The page is opened again after it. */
+  goBack(day?: number): void {
+    const was = this.ahead;
+    if (day === undefined) {
+      if (was) storeWeek(this.ctx.seed, was);
+      return;
+    }
+    const { kept } = this;
+    try {
+      if (!was) localStorage.setItem(AGO + this.ctx.seed, JSON.stringify(kept));
+    } catch { /* then there is only the way back */ }
+    storeWeek(this.ctx.seed, {
+      v: 2, day, step: 0, done: false, marks: marksBefore(kept, this.chapters, day), morn: kept.morn?.slice(0, day + 1),
+      far: kept.done ? this.chapters.length - 1 : Math.max(kept.far ?? 0, kept.day),
+    });
+  }
+
   forget(): void {
     this.kept = { v: 2, day: 0, step: 0, marks: [], done: false };
     this.save();
@@ -528,6 +585,31 @@ export class Saga {
   private jump(): void {
     if (!this.offered) return;
     this.shortcut?.();
+  }
+
+  /** Something she could let go by: a game, a chase, or somebody to be followed or found. */
+  get passable(): string | null {
+    const { chase, follow, game } = this.deps;
+    if (!this.deps.state.week || this.kept.done || this.passing) return null;
+    if (chase?.state === 'running') return 'Get me past the guards';
+    if (follow?.state === 'running') return 'Skip to the end of the road';
+    if (game.ordeal?.active) return 'Get us through this';
+    const step = this.chapters[this.kept.day]?.steps[this.kept.step];
+    if (step?.do === 'play' && this.playing) return 'Let this game go by';
+    return null;
+  }
+  private passing = false;
+  /** Whether the game of this step is being asked for or played. */
+  private playing = false;
+  pass(): void {
+    if (!this.passable) return;
+    this.passing = true;
+    const { game } = this.deps;
+    if (this.playing) game.pastimes.find((p) => p.sport.active)?.sport.stop();
+    else if (game.ordeal?.active) {
+      game.ordeal.stop();
+      this.passing = false;
+    }
   }
 
   /** Every frame. */
@@ -787,6 +869,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
 
   private *dayOf(c: Chapter): Scene {
     const { game, ui } = this.deps;
+    if (this.kept.step === 0) (this.kept.morn ??= [])[this.kept.day] = this.kept.marks.length;
     const { stage } = game;
     game.task = null;
     stage.cinematic(true);
@@ -2478,12 +2561,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       off.push(this.pulledIn());
     }
     let seen: ((out: THREE.Vector3) => number) | undefined;
+    this.passing = false;
+    this.playing = true;
     for (let tries = 0; score === null && tries < 3; tries++) {
       // The match can be taken up from anywhere on the pitch, or she would be offered a ball to kick about on her way to it.
       // Straight out of a scene that has gone dark, there is nothing to walk to.
       // Nor when the week is opened again here: the crew is already in the boat.
       if (step.near && !tries) yield* this.shorten(pastime.position, step.near);
-      if (tries || (game.stage.dark < 1 && !lifeboat)) yield* this.reach(step.goal, () => pastime.position, how ? pastime.radius : Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
+      if (tries || (game.stage.dark < 1 && !lifeboat)) yield* this.reach(step.goal, () => pastime.position, how ? pastime.radius : Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null || this.passing);
+      if (this.passing) score = 0;
       if (score !== null) break;
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
@@ -2517,10 +2603,12 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         told = !!step.from && score !== null;
         if (!told) yield* game.stage.fade(0, 0.8);
       }
+      if (this.passing) score ??= 0;
       yield 0.6;
       // Left twice: they have had enough of it, and the day goes on.
       if (score === null && tries > 0) score = 0;
     }
+    this.passing = this.playing = false;
     off.forEach((f) => f());
     if (lifeboat) this.man(false);
     if (step.id === 'match') this.deps.world.leave?.('colours', true);
@@ -3163,6 +3251,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!chase) return yield* this.reach(step.goal, () => to, 9, null);
     const { heat } = step;
     let caught = 0;
+    let spared = false;
     state.hiding = true;
     game.task = { text: step.goal, at: () => to };
     // Everybody else has been in bed for hours.
@@ -3172,8 +3261,21 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       while (chase.state !== 'there') {
         yield () => {
           game.goal = to;
-          return chase.state !== 'running' || !!chase.turn;
+          return chase.state !== 'running' || !!chase.turn || this.passing;
         };
+        if (this.passing) {
+          spared = true;
+          stage.cinematic(true);
+          yield* stage.fade(1, 0.6);
+          chase.stop();
+          this.nearby(to);
+          stage.camera.release(0);
+          stage.camera.behindPlayer();
+          yield 0.2;
+          stage.cinematic(false);
+          yield* stage.fade(0, 0.8);
+          break;
+        }
         // The moment that each of the two nights has in it.
         if (chase.turn) {
           yield* chase.scene(stage, ui, game.clock);
@@ -3196,12 +3298,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         yield* stage.fade(0, 0.7);
       }
     } finally {
+      this.passing = false;
       chase.stop();
       this.deps.life.people?.hide?.(false);
       game.task = null;
       game.goal = null;
     }
-    this.kept.marks.push(`chase${step.heat}:${caught ? 'caught' : 'clean'}`);
+    this.kept.marks.push(`chase${step.heat}:${spared ? 'spared' : caught ? 'caught' : 'clean'}`);
     const words = caught ? step.poor : step.good;
     ui.say(words);
     yield () => !ui.speaking;
@@ -3549,7 +3652,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         stage.cinematic(false);
         yield* stage.fade(0, 1);
         if (!from) ui.say([{ text: step.how, hold: read({ text: step.how }) + 0.5 }]);
-        const over = () => follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
+        const over = () => this.passing || follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
         const astray = () => follow.target.distanceTo(state.player.position) > ASTRAY;
         const watch = () => {
           game.goal = follow.target;
@@ -3577,6 +3680,16 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         walked += end - from;
         game.goal = null;
         stage.cinematic(true);
+        if (this.passing) {
+          yield* stage.fade(1, 0.6);
+          follow.stop();
+          const yaw = follow.point(Math.max(2, length - AHEAD), at);
+          stage.place(at.clone(), yaw);
+          stage.camera.release(0);
+          stage.camera.behindPlayer();
+          yield* stage.fade(0, 0.6);
+          break;
+        }
         if (end < length) {
           yield* stage.fade(1, 0.9);
           follow.stop();
@@ -3586,6 +3699,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       yield* this.speak('nora', step.lost.map((l) => ({ ...l, who: HER })));
       yield* stage.fade(1, 1.4);
     } finally {
+      this.passing = false;
       follow.stop();
       this.deps.camera.shoulder = false;
       game.task = null;

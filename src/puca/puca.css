@@ -216,3 +216,6 @@
 @media (max-width: 600px) and (min-height: 361px) {
   #ui[data-device='touch'] .puca:not(.over) .p-foot { bottom: calc(var(--edge, var(--safe)) + 146px); padding-inline: var(--safe); }
 }
+
+/* Somebody is still speaking as the ride begins: the call goes under their words. */
+#ui:has(.say.on) .p-shout { top: 44vh; }

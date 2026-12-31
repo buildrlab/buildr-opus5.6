@@ -37,7 +37,10 @@ function opening(): Plugin {
   };
 }
 
+const passes = [...readFileSync(new URL('ROUNDS.md', import.meta.url), 'utf8').matchAll(/^\| (\d+) \|/gm)];
+
 export default defineConfig({
+  define: { __PASS__: JSON.stringify(passes.at(-1)?.[1] ?? '?') },
   plugins: [viteSingleFile(), opening()],
   build: { target: 'es2022', assetsInlineLimit: 1e8, chunkSizeWarningLimit: 6000 },
 });

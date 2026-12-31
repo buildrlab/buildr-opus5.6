@@ -4,11 +4,12 @@ import type { Device } from '../core/input';
 import { icons } from '../ui/icons';
 import './chase.css';
 
-export type Look = 'hidden' | 'clear' | 'near' | 'looking' | 'seen' | 'lost';
+export type Look = 'hidden' | 'clear' | 'near' | 'heard' | 'looking' | 'seen' | 'lost';
 const WORDS: Record<Look, string> = {
   hidden: 'Hidden',
   clear: 'Not seen',
   near: 'One is close',
+  heard: 'He will hear you',
   looking: 'He is looking',
   seen: 'Seen! Run',
   lost: 'They have lost you',
@@ -52,6 +53,7 @@ export class Hud {
     this.dog = q('.ch-dog');
     this.quiet = q('.ch-hush');
     this.marks = [...this.root.querySelectorAll<HTMLElement>('.ch-mark')];
+    this.spots = this.marks.map(() => ({ x: -999, y: 0 }));
     this.button = parent.querySelector<HTMLElement>('.t-shield');
     if (this.button) {
       this.buttonWas = this.button.innerHTML;
@@ -92,19 +94,54 @@ export class Hud {
     if (html) this.tip.innerHTML = html;
   }
 
+  private x = 0;
+  private y = 0;
+  private age = 0;
+  private readonly boxes: (DOMRect | null)[] = [null, null, null];
+  private readonly spots: { x: number; y: number }[];
+
   /** Puts something over a place in the world. False when it is off the screen. */
   private over(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera, room = 42): boolean {
     const v = this.v.copy(at).project(camera);
     const on = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94;
-    if (on)
-      e.style.transform = `translate(clamp(${room}px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - ${room}px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
+    if (on) {
+      this.x = Math.min(Math.max((v.x + 1) * 0.5 * innerWidth, room), innerWidth - room);
+      this.y = (1 - v.y) * 0.5 * innerHeight;
+      this.put(e);
+    }
     return on;
+  }
+
+  private put(e: HTMLElement): void {
+    e.style.transform = `translate(${this.x.toFixed(1)}px, ${this.y.toFixed(1)}px)`;
+  }
+
+  /** Below any box of words that a sign would otherwise lie on. The boxes are measured now and then, not at every picture. */
+  private clear(): void {
+    if (this.age-- <= 0) {
+      this.age = 12;
+      this.boxes[0] = this.tip.classList.contains('on') ? this.tip.getBoundingClientRect() : null;
+      this.boxes[1] = this.parent.querySelector('.waypoint.on')?.getBoundingClientRect() ?? null;
+      this.boxes[2] = this.eye.getBoundingClientRect();
+    }
+    for (let twice = 0; twice < 2; twice++)
+      for (const b of this.boxes) {
+        if (!b || !b.width || this.x + 72 < b.left || this.x - 72 > b.right || this.y + 26 < b.top || this.y - 62 > b.bottom) continue;
+        // A box at the foot of the screen has no room under it.
+        this.y = b.bottom + 90 > innerHeight ? b.top - 28 : b.bottom + 64;
+      }
+    for (const o of this.spots) if (Math.abs(this.x - o.x) < 86 && Math.abs(this.y - 18 - o.y) < 58) this.y = o.y + 80;
   }
 
   spot(which: 'grass' | 'dog', at: THREE.Vector3 | null, camera: THREE.Camera, html = ''): void {
     const e = which === 'grass' ? this.grass : this.dog;
     if (html && e.dataset.was !== html) e.innerHTML = `<span>${(e.dataset.was = html)}</span>`;
-    e.classList.toggle('on', !!at && this.over(e, at, camera, 84));
+    const on = !!at && this.over(e, at, camera, 84);
+    if (on) {
+      this.clear();
+      this.put(e);
+    }
+    e.classList.toggle('on', on);
   }
 
   /** Guard `i`: over his head, or at the edge of the screen on his side. `turn` is his way from where she looks, radians to the right. */
@@ -119,6 +156,8 @@ export class Hud {
   ): void {
     const e = this.marks[i];
     e.classList.toggle('on', !!at);
+    const mine = this.spots[i];
+    mine.x = -999;
     if (!at) return;
     const seen = this.over(e, at, camera);
     e.classList.toggle('edge', !seen);
@@ -127,10 +166,23 @@ export class Hud {
       const x = Math.sin(turn);
       const y = -Math.cos(turn);
       // Round an oval that keeps clear of the thumbs and the words.
-      e.style.transform = `translate(${(50 + x * 43).toFixed(2)}cqw, ${(46 + y * (y < 0 ? (innerWidth < innerHeight ? 15 : 30) : 20)).toFixed(2)}cqh)`;
+      this.x = (0.5 + x * 0.43) * innerWidth;
+      this.y = (0.46 + y * (y < 0 ? (innerWidth < innerHeight ? 0.15 : 0.3) : 0.2)) * innerHeight;
       e.classList.toggle('under', y > 0.2);
       (e.lastElementChild as HTMLElement).style.rotate = `${turn.toFixed(3)}rad`;
     }
+    // Two guards the same way stand side by side, not one on the other.
+    const way = this.x > innerWidth / 2 ? -50 : 50;
+    for (let j = 0, moved = 0; j < i; j++) {
+      const o = this.spots[j];
+      if (Math.abs(this.x - o.x) >= 48 || Math.abs(this.y - o.y) >= 60) continue;
+      this.x = o.x + way;
+      // Moved on to another, perhaps: look at them all again.
+      if (++moved < 4) j = -1;
+    }
+    mine.x = this.x;
+    mine.y = this.y;
+    this.put(e);
     e.style.setProperty('--sure', (1 - sure).toFixed(3));
     const text = mind === 'after' ? '!' : mind === 'curious' ? '?' : '';
     if (e.dataset.text !== text) e.querySelector('b')!.textContent = e.dataset.text = text;

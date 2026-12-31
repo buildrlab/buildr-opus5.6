@@ -184,6 +184,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   { let feel: Feel | null = null; root.userData.underfoot = (x: number, z: number) => (feel ??= new Feel(island, tex, wilds.fronds, way)).at(x, z, away); root.userData.gustAt = gustAt; }
   root.userData.beside = (x: number, z: number) => (away ? null : (cover ??= new Cover(island, isleSolid, wilds.thickets, plots.far)).beside(x, z));
   root.userData.strike = () => weather.strikeNow();
+  root.userData.steady = (on: boolean) => (weather.calm = on);
   ctx.scene.add(root);
   progress(1);
 

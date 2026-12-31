@@ -23,7 +23,7 @@
 .ch-eye[data-look='hidden'] { --c: #a9d6a0; }
 .ch-eye[data-look='hidden'] :is(.lid, circle) { display: none; }
 .ch-eye[data-look='hidden'] .shut { display: block; }
-.ch-eye:is([data-look='looking'], [data-look='near'], [data-look='lost']) { --c: var(--lamp); }
+.ch-eye:is([data-look='looking'], [data-look='near'], [data-look='heard'], [data-look='lost']) { --c: var(--lamp); }
 .ch-eye[data-look='seen'] { --c: #fff; background: rgb(168 40 24 / 0.88); }
 .ch-mark, .ch-spot { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.25s; will-change: transform; }
 .ch-mark.on, .ch-spot.on { opacity: 1; }

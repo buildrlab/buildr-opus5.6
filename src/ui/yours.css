@@ -1,0 +1,15 @@
+.yours .menu { width: min(760px, 100%); }
+.yours section { margin: 0 0 22px; }
+.yours h3 { margin: 0 0 4px; font: 400 25px/1.2 'Fell', Georgia, serif; color: var(--lamp); }
+.yours p { margin: 0 0 10px; max-width: 40em; font-size: 17px; line-height: 1.4; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.days button { display: block; padding: 8px 12px; text-align: left; font-size: 16px; line-height: 1.25; }
+.days b { display: block; font-size: 17px; }
+.days .now { border-color: var(--lamp); }
+.days .sure { color: #10242c; background: var(--lamp); border-color: var(--lamp); }
+.days .sure b::before { content: attr(data-sure); }
+.yours .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; color: var(--foam); border: 1px solid rgb(235 230 214 / 0.35); border-radius: 3px; text-decoration: none; pointer-events: auto; }
+.yours textarea { width: 100%; min-height: 92px; padding: 8px; font: 15px/1.35 monospace; color: var(--foam); background: #0b1d24; border: 1px solid rgb(235 230 214 / 0.35); -webkit-user-select: text; user-select: text; }
+/* The way out is always in sight, however long the page is. */
+.yours .foot { position: sticky; bottom: -18px; margin: 0 -18px; padding: 10px 18px 18px; background: linear-gradient(transparent, #071419 34%); }
+.title .yours-week { display: inline-block; }

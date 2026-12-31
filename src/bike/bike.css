@@ -54,7 +54,7 @@
   .bk-tip { font-size: 15px; padding: 3px 11px; }
   /* Beside her wheel and not across it. */
   #ui[data-device='touch'] .bike:not(.over) .bk-foot { justify-items: end; padding-right: calc(var(--safe) + 108px); }
-  #ui:has(.say.on) .b-shout { top: 36vh; }
+  #ui:has(.say.on) .b-shout { top: 47vh; }
 }
 @media (max-width: 600px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 33vh !important; } }
 @media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 25vh !important; } #ui:has(.say.on) .b-shout { top: 18vh; } }
@@ -64,3 +64,5 @@
 #ui.sport:has(.bike.on) .t-jump::after { display: none; }
 /* With more width than a phone the words go in the sky too, off her and the road. */
 @media (min-width: 601px) and (min-height: 481px) { #ui.sport:not(#_):has(.bike.on:not(.over)) .low { top: 12vh; bottom: auto; } #ui:has(.bike.on):has(.say.on) .b-shout { top: 27vh; } }
+/* On its side there is one strip along the top: while something is called out, Colm's name waits. */
+@media (max-height: 480px) { .bike:has(.b-shout.on) .him em { visibility: hidden; } }

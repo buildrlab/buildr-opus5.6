@@ -2443,11 +2443,12 @@ export class Game {
     this.state.lit = index + 1;
     this.ui.setLit(this.state.lit);
     this.camera.shake = 0.5;
-    this.post.flash = 1.1;
+    const bright = this.camera.calm ? 0.25 : 1.1;
+    this.post.flash = bright;
     yield* tween(1.5, this.clock, (k) => {
       light.lit = k;
       light.beam = k * 1.25;
-      this.post.flash = 1.1 * (1 - k);
+      this.post.flash = bright * (1 - k);
     });
 
     if (beat && index === 0) this.say(beat);
@@ -2946,7 +2947,7 @@ export class Game {
       const n = caught.filter(Boolean).length;
       this.ctx.events.emit('beam:caught', { index: at });
       this.camera.shake = 0.35;
-      this.post.flash = 0.35;
+      this.post.flash = this.camera.calm ? 0.1 : 0.35;
       this.state.lights.summit.lit = 0.12 + n * 0.1;
       held = 0;
       idle = 0;

@@ -110,6 +110,11 @@ export class Fog {
     };
   }
 
+  /** For somebody who would sooner not look for him: he is found. */
+  pass(): void {
+    if (this.state === 'running') this.time = LONGEST + 1;
+  }
+
   private heightAt = (x: number, z: number) => this.deps.world.heightAt(x, z);
 
   /** False when there is no cliff to be had, and nothing has been started. */

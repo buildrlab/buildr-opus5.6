@@ -60,6 +60,9 @@ export interface MenuActions {
   week: { day: string; sofar: string; task: string; go: (() => void) | null; /** What it is all for, as HTML. */ homes: string } | null;
   /** The game she is in the middle of. */
   game: { label: string; again: (() => void) | null; leave(): void } | null;
+  /** Something in the story that she would sooner not play through. */
+  pass: { label: string; go(): void } | null;
+  yours(): void;
   /** Off to one of the island's pastimes, and back again. Empty when this is no time to leave. */
   outings: { id: string; label: string; go(): void }[];
   link: string;
@@ -83,6 +86,8 @@ export interface TitleInfo {
   newIsland(): void;
   /** The day's games, on the day's island. */
   pattern(): void;
+  /** Her days, taking them elsewhere, and the rest of it. */
+  yours(): void;
   useSeed(seed: string): void;
 }
 
@@ -600,7 +605,7 @@ export class Ui {
     const { at } = info.week;
     const start = at
       ? `<button class="main" data-a="week">${at === 'done' ? 'Go back to the island' : `Continue, ${at}`}</button>
-         <button data-a="new-week">Start the week again</button>`
+         <button data-a="new-week">Start the week again</button><button data-a="yours">Your week</button>`
       : '<button class="main" data-a="week">Start the week</button>';
     const lamps = info.canContinue
       ? `<button class="small" data-a="continue">${info.finished ? 'the island after the lamps' : `the five lamps, ${info.lit} lit`}</button>`
@@ -610,7 +615,7 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <p class="premise-line">${escape(at && at !== 'done' && info.week.sofar || info.premise)}${at && at !== 'done' && info.week.next ? `<span class="next"><b>Next</b> ${escape(info.week.next)}</span>` : ''}</p>
-        <div class="row">${start}<button data-a="today">Today’s five games</button><button data-a="how">How to play</button></div>
+        <div class="row">${start}<button data-a="today">Today’s five games</button><button data-a="how">How to play</button>${at ? '' : '<button data-a="yours">On your phone</button>'}</div>
         ${info.doors.length ? `<div class="straight"><span>Or go straight to</span><button type="button" class="small turn" data-turn="-1" aria-label="Earlier games">‹</button><button type="button" class="small turn" data-turn="1" aria-label="More games">›</button></div><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <span class="old">Or play</span>${lamps.replace('<button ', '<button type="button" ')}
@@ -642,6 +647,7 @@ export class Ui {
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
     on('today', () => info.pattern());
+    on('yours', () => info.yours());
     on('how', () => {
       const guide = info.canContinue || info.week.at === 'done' ? 'free' : 'week';
       this.how(guide, { about: info.premise, close: () => this.title(info) });
@@ -713,7 +719,7 @@ export class Ui {
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
         ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>${m.week.sofar ? `<p class="was">${escape(m.week.sofar)}</p>` : ''}${m.week.homes}` : ''}
-        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}${document.fullscreenEnabled ? `<button data-a="fill">${document.fullscreenElement ? 'Leave full screen' : 'Fill the screen'}</button>` : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
+        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.pass ? `<button data-a="pass">${m.pass.label}</button>` : ''}${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}${document.fullscreenEnabled ? `<button data-a="fill">${document.fullscreenElement ? 'Leave full screen' : 'Fill the screen'}</button>` : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked"><b>Promised</b> ${m.asked.map(escape).join('. ')}</p>` : ''}</section>
         <div class="cols">
@@ -721,18 +727,19 @@ export class Ui {
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
             <label for="s-invert">Invert look</label><input id="s-invert" type="checkbox" ${s.invertY ? 'checked' : ''}>
             <label for="s-big">Bigger words</label><input id="s-big" type="checkbox" ${s.big ? 'checked' : ''}>
+            <label for="s-calm">Steadier picture</label><input id="s-calm" type="checkbox" ${s.calm ? 'checked' : ''} aria-describedby="s-calm" title="Less shaking, rocking and flashing">
             <label for="s-quality">Picture</label>
             <select id="s-quality">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${{ auto: 'Automatic', low: 'Light', medium: 'Balanced', high: 'Full' }[q]}</option>`).join('')}</select>
           </section>
           <section class="keys how" aria-label="Controls">${guideHtml(GUIDES[m.guide], d)}</section>
         </div>
-        <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="restart">Start again</button></div>
+        <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="yours">${m.week ? 'Your week' : 'Your phone, and reports'}</button><button class="small" data-a="restart">Start again</button></div>
       </div>`);
     const read = () => {
       const v = (id: string) => box.querySelector<HTMLInputElement>(`#s-${id}`)!;
       m.change({
         music: +v('music').value, effects: +v('effects').value, sensitivity: +v('sensitivity').value,
-        invertY: v('invert').checked, big: v('big').checked, quality: v('quality').value as Settings['quality'],
+        invertY: v('invert').checked, big: v('big').checked, calm: v('calm').checked, quality: v('quality').value as Settings['quality'],
       });
     };
     box.addEventListener('input', read);
@@ -745,6 +752,8 @@ export class Ui {
     };
     on('resume', () => m.resume());
     on('how', () => m.how());
+    on('yours', () => m.yours());
+    if (m.pass) on('pass', m.pass.go);
     if (document.fullscreenEnabled) on('fill', () => {
       (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
       m.resume();

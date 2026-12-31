@@ -11,6 +11,7 @@ const swell: Swell = { height: 0, slopeX: 0, slopeZ: 0 };
 export type Shot = (t: number, position: THREE.Vector3, target: THREE.Vector3) => number | void;
 
 const BASE_FOV = 56;
+const steadied = new THREE.Vector3();
 const shoulder = new THREE.Vector3();
 
 /** Follows the player, plays scenes, and moves smoothly from one to the other. */
@@ -23,6 +24,9 @@ export class CameraRig {
   pitch = -0.12;
   /** Extra shake, decays by itself. */
   shake = 0;
+  /** For whoever is made ill by it: no shaking or leaning, and the rise and fall of a boat or a step is taken out. */
+  calm = false;
+  private level = { eye: 0, at: 0 };
   distance = 4.4;
   /** How steeply the camera has to look down for the ground behind her not to hide her, as a slope. */
   private lift = -1;
@@ -134,14 +138,15 @@ export class CameraRig {
 
     const c = this.camera;
     c.position.copy(this.position);
-    if (this.shake > 0.001) {
+    if (this.calm) this.steady(dt);
+    if (this.shake > 0.001 && !this.calm) {
       const t = this.state.time * 31;
       c.position.x += Math.sin(t * 1.1) * this.shake * 0.12;
       c.position.y += Math.sin(t * 1.7 + 1) * this.shake * 0.12;
       this.shake *= Math.exp(-3.2 * dt);
     }
-    c.lookAt(this.target);
-    if (!this.shot && this.state.player.mode === 'glide') c.rotateZ(-this.state.player.roll * 0.22);
+    c.lookAt(this.calm ? steadied : this.target);
+    if (!this.calm && !this.shot && this.state.player.mode === 'glide') c.rotateZ(-this.state.player.roll * 0.22);
     // Phones held upright need a taller view to see the same island.
     const portrait = c.aspect < 1 ? lerp(1.28, 1, c.aspect) : 1;
     const fov = this.fov * portrait;
@@ -150,6 +155,19 @@ export class CameraRig {
       c.updateProjectionMatrix();
     }
     c.updateMatrixWorld();
+  }
+
+  /** What is small and quick goes. What is large, a hill or a new view, is followed at once. */
+  private steady(dt: number): void {
+    const { level, position, target, camera } = this;
+    // At sea the boat goes up and down in the picture, and the picture stays where it is.
+    const [slack, haste] = this.state.player.boat ? [1.3, 0.55] : [0.55, 1.6];
+    level.eye = damp(level.eye, position.y, haste, dt);
+    level.at = damp(level.at, target.y, haste, dt);
+    level.eye = Math.min(position.y + slack, Math.max(position.y - slack, level.eye));
+    level.at = Math.min(target.y + slack, Math.max(target.y - slack, level.at));
+    camera.position.y = Math.max(level.eye, this.floor(position.x, position.z) + 0.35);
+    steadied.copy(target).setY(level.at);
   }
 
   /** Over her shoulder at whoever she is talking to, from the side with more room. */
